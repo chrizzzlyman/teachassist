@@ -6,4 +6,9 @@
         <item name="android:navigationBarColor">@color/app_background</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
+    <style name="ReminderTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/reminder_background</item>
+        <item name="android:statusBarColor">@color/reminder_background</item>
+        <item name="android:navigationBarColor">@color/reminder_background</item>
+    </style>
 </resources>

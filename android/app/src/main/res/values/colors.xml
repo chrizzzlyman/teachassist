@@ -9,4 +9,5 @@
     <color name="widget_accent">#7A3FA0</color>
     <color name="widget_on_accent">#FFFFFF</color>
     <color name="widget_divider">#D9DFE8</color>
+    <color name="reminder_background">#071A4A</color>
 </resources>

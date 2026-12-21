@@ -70,6 +70,24 @@ final class AndroidBridge {
         return ReminderScheduler.exactAllowed(app);
     }
 
+    /** Darf die App Vollbild-Benachrichtigungen senden? (Ab Android 14 in den Einstellungen abschaltbar.) */
+    @JavascriptInterface
+    public boolean fullScreenAllowed() {
+        return ReminderScheduler.fullScreenAllowed(app);
+    }
+
+    /** Öffnet die Einstellung für Vollbild-Benachrichtigungen dieser App. */
+    @JavascriptInterface
+    public void openFullScreenSettings() {
+        activity.runOnUiThread(activity::openFullScreenSettings);
+    }
+
+    /** Zeigt nach einigen Sekunden einen Test der Vollbild-Erinnerung (Zeit zum Sperren des Bildschirms). */
+    @JavascriptInterface
+    public void scheduleTestFullscreen(int seconds) {
+        ReminderScheduler.scheduleTestFullscreen(app, seconds);
+    }
+
     /** Zeigt sofort eine Testmitteilung. */
     @JavascriptInterface
     public void showTestNotification() {

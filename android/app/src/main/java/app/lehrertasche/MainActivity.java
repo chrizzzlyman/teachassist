@@ -9,6 +9,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.WindowManager;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -46,6 +47,9 @@ public class MainActivity extends ComponentActivity {
 
     private WebView webView;
     private WebViewAssetLoader assetLoader;
+
+    /** Die Activity, solange sie vorn ist (sonst null). Damit kann eine fällige Vollbild-Erinnerung in der App erscheinen. */
+    private static volatile MainActivity foreground;
 
     private ActivityResultLauncher<String[]> openDoc;
     private ActivityResultLauncher<String[]> createDoc;
@@ -166,6 +170,56 @@ public class MainActivity extends ComponentActivity {
         boolean restored = savedInstanceState != null && webView.restoreState(savedInstanceState) != null;
         if (!restored) webView.loadUrl(APP_URL + startRoute(getIntent()));
         ReminderScheduler.createChannel(this);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        foreground = this;
+    }
+
+    @Override
+    protected void onPause() {
+        if (foreground == this) foreground = null;
+        super.onPause();
+    }
+
+    /**
+     * Ist TeachAssist gerade vorn, fragt sie die Web-App, ob sie die Vollbild-Erinnerung selbst zeigt (nicht bei gesperrter App).
+     * Rückgabe: true = die Anfrage läuft, fallback wird nur ausgeführt, wenn die Web-App ablehnt. false = App nicht vorn, kein fallback.
+     */
+    static boolean offerInApp(String itemJson, Runnable fallback) {
+        final MainActivity a = foreground;
+        if (a == null) return false;
+        a.runOnUiThread(() -> {
+            if (a.webView == null) {
+                fallback.run();
+                return;
+            }
+            a.webView.evaluateJavascript(
+                    "(function(){try{return !!(window.__kopfReminderDue&&window.__kopfReminderDue(" + itemJson + "));}catch(e){return false;}})()",
+                    value -> {
+                        if (!"true".equals(value)) fallback.run();
+                    });
+        });
+        return true;
+    }
+
+    /** Öffnet die Einstellung "Vollbild-Benachrichtigungen" (Android 14 und neuer), sonst die App-Einstellungen. */
+    void openFullScreenSettings() {
+        Uri pkg = Uri.parse("package:" + getPackageName());
+        Intent i = Build.VERSION.SDK_INT >= 34
+                ? new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkg)
+                : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg);
+        try {
+            startActivity(i);
+        } catch (ActivityNotFoundException e) {
+            try {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg));
+            } catch (ActivityNotFoundException ignored) {
+                // keine Einstellungen-App: nichts zu tun
+            }
+        }
     }
 
     /** Beim Start über eine Mitteilung: die Stelle, an der die App öffnen soll (sonst leer). */

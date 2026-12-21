@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Vollbild-Erinnerung bei gesperrtem Bildschirm (wie ein Wecker). Ab Android 14 lässt sich das in den Einstellungen der App abschalten. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <application
         android:allowBackup="false"
@@ -31,6 +33,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Vollbild-Erinnerung: wird vom System über die Mitteilung gestartet und erscheint auch über dem Sperrbildschirm. -->
+        <activity
+            android:name=".ReminderActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/ReminderTheme"
+            android:turnScreenOn="true" />
 
         <receiver
             android:name=".HomeworkWidgetProvider"

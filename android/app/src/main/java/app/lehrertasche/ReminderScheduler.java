@@ -28,6 +28,7 @@ import java.util.regex.Pattern;
  */
 final class ReminderScheduler {
     static final String ACTION_ALARM = "app.lehrertasche.REMINDER_ALARM";
+    static final String ACTION_TEST_FS = "app.lehrertasche.TEST_FULLSCREEN";
     static final String CHANNEL_ID = "termine";
 
     private static final String PREFS = "reminders";
@@ -83,6 +84,13 @@ final class ReminderScheduler {
                 c.put("body", clip(it.optString("body", ""), 300, ""));
                 String route = it.optString("route", "");
                 c.put("route", isValidRoute(route) ? route : "");
+                // Für die Vollbild-Erinnerung: Art, Tag, Uhrzeit und Klasse (nie Namen von Kindern)
+                c.put("kind", "task".equals(it.optString("kind", "")) ? "task" : "event");
+                c.put("day", clip(it.optString("day", ""), 40, ""));
+                c.put("clock", clip(it.optString("clock", ""), 40, ""));
+                c.put("end", clip(it.optString("end", ""), 10, ""));
+                c.put("cls", clip(it.optString("cls", ""), 60, ""));
+                c.put("fs", it.optBoolean("fs", false));
                 clean.put(c);
             }
             prefs(ctx).edit().putString(KEY_QUEUE, clean.toString()).apply();
@@ -135,7 +143,7 @@ final class ReminderScheduler {
                 } catch (JSONException ignored) {
                     // Schlüssel ist ein String: kann nicht fehlschlagen
                 }
-                if (now - at <= LATE_MS) post(ctx, key, item.optString("title"), item.optString("body"), item.optString("route"));
+                if (now - at <= LATE_MS) post(ctx, key, item);
             } else {
                 keep.put(item);
             }
@@ -207,10 +215,23 @@ final class ReminderScheduler {
         return Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(ctx, CHANNEL_ID) : new Notification.Builder(ctx).setPriority(Notification.PRIORITY_HIGH);
     }
 
-    static void post(Context ctx, String key, String title, String body, String route) {
+    /**
+     * Meldet eine Erinnerung. Soll sie im Vollbild erscheinen und ist TeachAssist gerade offen, zeigt die Web-App sie selbst
+     * (und lehnt sie z. B. bei gesperrter App ab). Sonst kommt die Mitteilung: mit Vollbild-Absicht erscheint sie bei gesperrtem
+     * oder ausgeschaltetem Bildschirm über dem ganzen Bildschirm, bei benutztem Gerät als große Einblendung (so legt es Android fest).
+     */
+    static void post(Context ctx, String key, JSONObject item) {
+        if (item.optBoolean("fs", false) && MainActivity.offerInApp(item.toString(), () -> notifyItem(ctx, key, item))) return;
+        notifyItem(ctx, key, item);
+    }
+
+    private static void notifyItem(Context ctx, String key, JSONObject item) {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         ensureChannel(nm);
+        String title = item.optString("title", "Erinnerung");
+        String body = item.optString("body", "");
+        String route = item.optString("route", "");
         Intent open = new Intent(ctx, MainActivity.class)
                 .setAction(MainActivity.ACTION_OPEN_ROUTE)
                 .putExtra(MainActivity.EXTRA_ROUTE, isValidRoute(route) ? route : "#/")
@@ -219,7 +240,7 @@ final class ReminderScheduler {
         PendingIntent pi = PendingIntent.getActivity(ctx, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         // Auf dem gesperrten Bildschirm steht nur ein neutraler Text, der Titel erst nach dem Entsperren.
         Notification pub = builder(ctx).setSmallIcon(R.drawable.ic_stat_bell).setContentTitle("Erinnerung").setContentText("TeachAssist").build();
-        Notification n = builder(ctx)
+        Notification.Builder b = builder(ctx)
                 .setSmallIcon(R.drawable.ic_stat_bell)
                 .setContentTitle(title)
                 .setContentText(body)
@@ -228,17 +249,71 @@ final class ReminderScheduler {
                 .setAutoCancel(true)
                 .setCategory(Notification.CATEGORY_REMINDER)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
-                .setPublicVersion(pub)
-                .build();
+                .setPublicVersion(pub);
+        if (item.optBoolean("fs", false)) {
+            Intent full = new Intent(ctx, ReminderActivity.class)
+                    .putExtra(ReminderActivity.EXTRA_NOTIF_ID, id)
+                    .putExtra(ReminderActivity.EXTRA_ITEM, item.toString())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent fpi = PendingIntent.getActivity(ctx, id ^ 0x2F2F2F, full, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            b.setFullScreenIntent(fpi, true);
+        }
         try {
-            nm.notify(id, n);
+            nm.notify(id, b.build());
         } catch (SecurityException ignored) {
             // Erlaubnis für Mitteilungen fehlt
         }
     }
 
+    private static JSONObject testItem(String title, String body, boolean fullscreen) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("id", "test");
+            o.put("at", System.currentTimeMillis());
+            o.put("title", title);
+            o.put("body", body);
+            o.put("route", "#/kalender");
+            o.put("kind", "event");
+            o.put("day", "Heute");
+            o.put("clock", new java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(new java.util.Date()) + " Uhr");
+            o.put("end", "");
+            o.put("cls", "");
+            o.put("fs", fullscreen);
+        } catch (JSONException ignored) {
+            // feste Schlüssel: kann nicht fehlschlagen
+        }
+        return o;
+    }
+
     static void postTest(Context ctx) {
-        post(ctx, "test@" + System.currentTimeMillis(), "Testmitteilung", "So melden sich Termine und Aufgaben.", "#/kalender");
+        post(ctx, "test@" + System.currentTimeMillis(), testItem("Testmitteilung", "So melden sich Termine und Aufgaben.", false));
+    }
+
+    /** Zeigt sofort einen Test der Vollbild-Erinnerung. */
+    static void postTestFullscreen(Context ctx) {
+        post(ctx, "testfs@" + System.currentTimeMillis(), testItem("Testtermin", "So meldet sich ein Termin im Vollbild.", true));
+    }
+
+    /** Stellt einen Alarm, der den Vollbild-Test nach einigen Sekunden zeigt (Zeit genug, um den Bildschirm zu sperren). */
+    static void scheduleTestFullscreen(Context ctx, int seconds) {
+        AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        long at = System.currentTimeMillis() + Math.max(3, Math.min(seconds, 60)) * 1000L;
+        Intent i = new Intent(ctx, ReminderReceiver.class).setAction(ACTION_TEST_FS);
+        PendingIntent pi = PendingIntent.getBroadcast(ctx, 2, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        try {
+            if (exactAllowed(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+        } catch (SecurityException e) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+        }
+    }
+
+    /** Darf die App Vollbild-Benachrichtigungen senden? Ab Android 14 kann der Nutzer das in den Einstellungen abschalten. */
+    static boolean fullScreenAllowed(Context ctx) {
+        if (Build.VERSION.SDK_INT < 34) return true;
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        return nm != null && nm.canUseFullScreenIntent();
     }
 
     // ---------------------------------------------------------------- Erlaubnis

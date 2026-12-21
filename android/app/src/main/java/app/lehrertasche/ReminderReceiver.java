@@ -12,10 +12,12 @@ public class ReminderReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         final Context app = context.getApplicationContext();
+        final String action = intent == null ? null : intent.getAction();
         final PendingResult result = goAsync();
         new Thread(() -> {
             try {
-                ReminderScheduler.reschedule(app);
+                if (ReminderScheduler.ACTION_TEST_FS.equals(action)) ReminderScheduler.postTestFullscreen(app);
+                else ReminderScheduler.reschedule(app);
             } finally {
                 result.finish();
             }
