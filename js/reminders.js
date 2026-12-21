@@ -14,7 +14,8 @@ import * as db from './db.js';
 import { events, listOpenHomework } from './state.js';
 import { plural, shortName, androidBridge, isAndroidApp } from './util.js';
 import { plan, listEvents, listTasks, upcomingReminders } from './plan.js';
-import { deWeekdayDate } from './dates.js';
+import { deWeekdayDate, todayStr } from './dates.js';
+import { showReminderScreen } from './views/reminder-screen.js';
 
 const KEY_BADGE = 'remind:badge';
 const KEY_PUSH = 'remind:push';
@@ -205,6 +206,7 @@ export function buildReminderIcs({ time = '07:30', now = new Date(), url = '' } 
 export const KEY_QUEUE = 'remind:queue';
 export const KEY_FIRED = 'remind:fired';
 const KEY_HIDE = 'remind:hideTitles';
+const KEY_FULLSCREEN = 'remind:fullscreen';
 const KEY_ASKED = 'remind:asked';
 const KEY_AGENDA_PUSH = 'remind:agendaPush';
 export const AGENDA_TAG = 'termine-und-aufgaben';
@@ -214,7 +216,7 @@ const FIRE_LATE_MS = 3 * 3600000;
 const TICK_MS = 20000;
 
 /** Wandelt anstehende Erinnerungen in Mitteilungstexte um. classNames: Map Klassen-ID -> Name. */
-export function buildQueue(eventList, taskList, { classNames = new Map(), hideTitles = false, now = Date.now() } = {}) {
+export function buildQueue(eventList, taskList, { classNames = new Map(), hideTitles = false, fullscreen = false, now = Date.now() } = {}) {
   return upcomingReminders(eventList, taskList, { now, days: QUEUE_DAYS, lateMs: FIRE_LATE_MS, max: QUEUE_MAX }).map((r) => {
     const when = r.kind === 'event' && !r.allDay
       ? `${deWeekdayDate(r.date)}, ${r.time}${r.endTime ? `–${r.endTime}` : ''} Uhr`
@@ -226,6 +228,13 @@ export function buildQueue(eventList, taskList, { classNames = new Map(), hideTi
       title: hideTitles ? (r.kind === 'event' ? 'Termin' : 'Aufgabe') : r.title,
       body: `${hideTitles ? `${r.kind === 'event' ? 'Termin' : 'Aufgabe'}: ` : ''}${when}${cls && !hideTitles ? ` · ${cls}` : ''}`,
       route: r.kind === 'event' ? `#/kalender/tag/${r.date}` : '#/aufgaben',
+      // Für den Vollbild-Hinweis (nur Titel, Zeit und Klasse, nie Namen von Kindern). Auf dem Sperrbildschirm zeigt die Android-App nur Art, Tag und Uhrzeit.
+      kind: r.kind === 'event' ? 'event' : 'task',
+      day: deWeekdayDate(r.date),
+      clock: r.kind === 'event' && r.allDay ? 'ganztägig' : r.time ? `${r.time} Uhr` : '',
+      end: r.kind === 'event' && !r.allDay && r.endTime && r.endTime !== r.time ? r.endTime : '',
+      cls: cls && !hideTitles ? cls : '',
+      fs: !!fullscreen && r.kind === 'event',
     };
   });
 }
@@ -233,8 +242,14 @@ export function buildQueue(eventList, taskList, { classNames = new Map(), hideTi
 export const fireKey = (item) => `${item.id}@${item.at}`;
 
 export async function getAgendaSettings() {
-  const [hideTitles, agendaPush] = await Promise.all([db.metaGet(KEY_HIDE, false), db.metaGet(KEY_AGENDA_PUSH, false)]);
-  return { hideTitles: !!hideTitles, agendaPush: !!agendaPush };
+  const [hideTitles, agendaPush, fullscreen] = await Promise.all([db.metaGet(KEY_HIDE, false), db.metaGet(KEY_AGENDA_PUSH, false), db.metaGet(KEY_FULLSCREEN, true)]);
+  return { hideTitles: !!hideTitles, agendaPush: !!agendaPush, fullscreen: fullscreen !== false };
+}
+
+/** Termine als Vollbild melden (Android-App: wie ein Wecker, Browser: Hinweis über die ganze App, solange sie offen ist). */
+export async function setFullscreenReminders(on) {
+  await db.metaSet(KEY_FULLSCREEN, !!on);
+  await syncReminders();
 }
 
 export async function setHideTitles(on) {
@@ -268,8 +283,8 @@ let queue = [];
 /** Berechnet die Erinnerungen neu, übergibt sie der Android-Hülle und legt sie für den Service Worker ab. */
 export async function syncReminders() {
   try {
-    const [evs, tks, classes, hide] = await Promise.all([listEvents(), listTasks(), db.getAll('classes'), db.metaGet(KEY_HIDE, false)]);
-    queue = buildQueue(evs, tks, { classNames: new Map(classes.map((c) => [c.id, c.name])), hideTitles: !!hide });
+    const [evs, tks, classes, hide, fs] = await Promise.all([listEvents(), listTasks(), db.getAll('classes'), db.metaGet(KEY_HIDE, false), db.metaGet(KEY_FULLSCREEN, true)]);
+    queue = buildQueue(evs, tks, { classNames: new Map(classes.map((c) => [c.id, c.name])), hideTitles: !!hide, fullscreen: fs !== false });
     await db.metaSet(KEY_QUEUE, { v: 1, ts: Date.now(), items: queue });
     const bridge = androidBridge();
     if (bridge && typeof bridge.setReminders === 'function') bridge.setReminders(JSON.stringify({ v: 1, items: queue }));
@@ -283,6 +298,8 @@ export async function syncReminders() {
 export const queuedReminders = () => queue.slice();
 
 async function showWeb(item) {
+  // Vollbild-Hinweis, solange die App offen ist (nicht bei gesperrter App und nur, wenn die Seite sichtbar ist)
+  if (item.fs && document.visibilityState === 'visible' && showReminderScreen(item)) return;
   const perm = 'Notification' in window ? Notification.permission : 'unsupported';
   if (perm === 'granted' && 'serviceWorker' in navigator) {
     try {
@@ -346,9 +363,33 @@ export async function sendAgendaTest() {
   await reg.showNotification('Testmitteilung', { body: 'So melden sich Termine und Aufgaben.', icon: 'icons/icon-192.png', tag: 'test', data: { route: '#/kalender' } });
 }
 
+/**
+ * Testet den Vollbild-Hinweis. Android-App: Die Hülle zeigt ihn nach zehn Sekunden, so lässt sich vorher der Bildschirm sperren.
+ * Sonst (oder bei älterer Hülle): sofort in der App. Rückgabe: 'native' oder 'in-app'.
+ */
+export function testFullscreen() {
+  const bridge = androidBridge();
+  if (bridge && typeof bridge.scheduleTestFullscreen === 'function') {
+    bridge.scheduleTestFullscreen(10);
+    return 'native';
+  }
+  showReminderScreen({
+    id: 'test', at: Date.now(), kind: 'event', title: 'Testtermin', body: '', day: deWeekdayDate(todayStr()), clock: `${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`, end: '', cls: '', route: '#/kalender', fs: true,
+  });
+  return 'in-app';
+}
+
 // ------------------------------------------------------------------ Start
 
 export function initReminders() {
+  // Die Android-Hülle fragt hier an, wenn die App offen ist und eine Vollbild-Erinnerung fällig wird: true = wird in der App gezeigt, sonst meldet die Hülle sich selbst.
+  window.__kopfReminderDue = (item) => {
+    try {
+      return !!(item && item.fs && document.visibilityState === 'visible' && showReminderScreen(item));
+    } catch {
+      return false;
+    }
+  };
   let timer = null;
   events.addEventListener('homework', () => {
     clearTimeout(timer);

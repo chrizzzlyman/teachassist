@@ -2,6 +2,7 @@
 // Die Zeit läuft über Zeitstempel. Dadurch stimmt sie auch, wenn das Gerät kurz anderes zu tun hat.
 
 import { h, svg } from '../util.js';
+import { decoration } from './timer-scenes.js';
 import { icon, openSheet } from '../ui.js';
 import {
   themeOf, newRun, elapsedMs, isPaused, pauseRun, resumeRun, skipPhase, previousPhase, extendPhase, restartRun, phaseAt, clock, durationText,
@@ -108,91 +109,6 @@ function buildHourglass() {
   };
 }
 
-// ------------------------------------------------------------------ Verzierungen der Themes (einfache, eigene Formen)
-
-function fallers(count, build, { seed = 1 } = {}) {
-  const layer = h('div', { class: 'ts-deco', 'aria-hidden': 'true' });
-  let s = seed;
-  const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-  for (let i = 0; i < count; i += 1) {
-    const item = h('span', { class: 'ts-fall' }, build(i, rnd));
-    item.style.left = `${f2(rnd() * 96)}%`;
-    item.style.animationDuration = `${f2(9 + rnd() * 10)}s`;
-    item.style.animationDelay = `${f2(-rnd() * 18)}s`;
-    item.style.setProperty('--size', `${f2(10 + rnd() * 16)}px`);
-    item.style.setProperty('--sway', `${f2(rnd() * 40 - 20)}px`);
-    layer.append(item);
-  }
-  return layer;
-}
-const flake = () => svg('svg', { viewBox: '0 0 24 24' }, svg('path', { d: 'M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 3.5l3 2.5 3-2.5M9 20.5l3-2.5 3 2.5', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round' }));
-const dot = () => svg('svg', { viewBox: '0 0 10 10' }, svg('circle', { cx: 5, cy: 5, r: 4, fill: 'currentColor' }));
-const leaf = (i) => svg('svg', { viewBox: '0 0 24 24', style: `color:${['#c4601f', '#dea02b', '#b23a3a', '#8b4a2d'][i % 4]}` }, svg('path', { d: 'M12 2C5 7 4 14 12 22c8-8 7-15 0-20zM12 6v14', fill: 'currentColor', stroke: 'rgba(0,0,0,.25)', 'stroke-width': 1 }));
-const star = () => svg('svg', { viewBox: '0 0 24 24' }, svg('path', { d: 'M12 2l2.4 7.2H22l-6.2 4.5 2.4 7.3L12 16.5 5.8 21l2.4-7.3L2 9.2h7.6z', fill: 'currentColor' }));
-
-function ground(...kids) {
-  const layer = svg('svg', { viewBox: '0 0 400 120', class: 'ts-ground', 'aria-hidden': 'true', preserveAspectRatio: 'xMidYMax slice' });
-  layer.append(...kids);
-  return layer;
-}
-const egg = (x, y, c1, c2) => svg('g', { transform: `translate(${x} ${y})` },
-  svg('ellipse', { cx: 0, cy: 0, rx: 17, ry: 22, fill: c1 }),
-  svg('path', { d: 'M-16 -4l5 -5 5 5 5 -5 5 5 5 -5 5 5 5 -5', fill: 'none', stroke: c2, 'stroke-width': 3, 'stroke-linejoin': 'round' }),
-  svg('circle', { cx: -6, cy: 9, r: 2.5, fill: c2 }), svg('circle', { cx: 5, cy: 11, r: 2.5, fill: c2 }));
-const flower = (x, y, petal, mid) => svg('g', { transform: `translate(${x} ${y})` },
-  svg('path', { d: 'M0 0V40', stroke: '#4f9d57', 'stroke-width': 3, 'stroke-linecap': 'round' }),
-  ...[0, 72, 144, 216, 288].map((a) => svg('circle', { cx: 9 * Math.sin((a * Math.PI) / 180), cy: -9 * Math.cos((a * Math.PI) / 180), r: 7, fill: petal })),
-  svg('circle', { r: 5.5, fill: mid }));
-
-function decoration(key) {
-  switch (key) {
-    case 'christmas': {
-      const tree = ground(
-        svg('g', { transform: 'translate(70 20)' },
-          svg('rect', { x: -7, y: 92, width: 14, height: 18, rx: 3, fill: '#7a4a2a' }),
-          svg('path', { d: 'M0 0L34 40H-34Z', fill: '#2f8f5b' }), svg('path', { d: 'M0 24L44 70H-44Z', fill: '#379c66' }), svg('path', { d: 'M0 52L54 100H-54Z', fill: '#2f8f5b' }),
-          svg('path', { d: 'M0 -14l4.4 9 9.8 1.4-7.100 6.900 1.700 9.800L0 6l-8.800 4.600 1.700-9.800-7.100-6.900 9.800-1.400z', fill: '#f2c14e', transform: 'translate(0 4)' }),
-          svg('circle', { cx: -20, cy: 60, r: 5, fill: '#e4574f' }), svg('circle', { cx: 18, cy: 44, r: 5, fill: '#f2c14e' }), svg('circle', { cx: 4, cy: 82, r: 5, fill: '#8fb4d9' })),
-        svg('g', { transform: 'translate(330 70)' }, svg('rect', { x: -24, y: 0, width: 48, height: 40, rx: 4, fill: '#e4574f' }), svg('rect', { x: -4, y: 0, width: 8, height: 40, fill: '#f2c14e' }), svg('rect', { x: -24, y: 14, width: 48, height: 8, fill: '#f2c14e' })));
-      const flakes = fallers(16, dot, { seed: 7 });
-      flakes.className = 'ts-deco ts-snow';
-      return [flakes, tree];
-    }
-    case 'winter': {
-      const flakes = fallers(14, flake, { seed: 11 });
-      flakes.className = 'ts-deco ts-snow big';
-      return [flakes, ground(svg('path', { d: 'M0 100Q60 70 130 92T280 88T400 96V120H0Z', fill: '#ffffff', opacity: 0.85 }), svg('path', { d: 'M0 112Q90 92 190 108T400 106V120H0Z', fill: '#dce9f7' }))];
-    }
-    case 'easter':
-      return [ground(svg('path', { d: 'M0 96Q80 78 160 94T320 90T400 98V120H0Z', fill: '#bfe5c3' }),
-        egg(60, 82, '#f48fb1', '#fff'), egg(120, 88, '#7db8ee', '#fff7c2'), egg(250, 84, '#ffc94d', '#ffffff'), egg(330, 88, '#b48ae6', '#ffd6ec'),
-        svg('path', { d: 'M0 112Q100 98 200 110T400 108V120H0Z', fill: '#9fd3a6' }))];
-    case 'spring':
-      return [ground(svg('path', { d: 'M0 104Q100 90 200 102T400 100V120H0Z', fill: '#bfe5c3' }),
-        flower(50, 62, '#f4a0bc', '#f7d154'), flower(130, 72, '#ffffff', '#f7d154'), flower(215, 60, '#b68be0', '#f7d154'), flower(300, 70, '#f4a0bc', '#ffffff'), flower(365, 64, '#73b9e8', '#f7d154'))];
-    case 'summer': {
-      const sun = h('div', { class: 'ts-sun', 'aria-hidden': 'true' }, svg('svg', { viewBox: '0 0 120 120' },
-        ...Array.from({ length: 12 }, (_, i) => svg('rect', { x: 56, y: 2, width: 8, height: 20, rx: 4, fill: '#ffb830', transform: `rotate(${i * 30} 60 60)` })),
-        svg('circle', { cx: 60, cy: 60, r: 28, fill: '#ffcf3a' })));
-      return [sun, ground(svg('path', { d: 'M0 84Q50 66 100 84T200 84T300 84T400 84V120H0Z', fill: '#59c0e0', opacity: 0.85 }), svg('path', { d: 'M0 98Q50 80 100 98T200 98T300 98T400 98V120H0Z', fill: '#1fa3c7' }), svg('path', { d: 'M0 112Q50 100 100 112T200 112T300 112T400 112V120H0Z', fill: '#f5dc9d' }))];
-    }
-    case 'autumn': {
-      const leaves = fallers(12, (i) => leaf(i), { seed: 5 });
-      leaves.className = 'ts-deco ts-leaves';
-      return [leaves];
-    }
-    case 'space': {
-      const stars = fallers(26, star, { seed: 3 });
-      stars.className = 'ts-deco ts-stars';
-      const planet = ground(svg('g', { transform: 'translate(320 70)' }, svg('circle', { r: 32, fill: '#7aa2ff' }), svg('path', { d: 'M-26 -10Q0 -30 26 -4', fill: 'none', stroke: '#c4a1ff', 'stroke-width': 6, opacity: 0.8 }),
-        svg('ellipse', { rx: 54, ry: 11, fill: 'none', stroke: '#ffd166', 'stroke-width': 4, transform: 'rotate(-18)' })));
-      return [stars, planet];
-    }
-    default:
-      return [];
-  }
-}
-
 // ------------------------------------------------------------------ Bühne
 
 /**
@@ -217,7 +133,9 @@ export function openTimerStage(timer, { onClose = null } = {}) {
     sh.el.dataset.mode = theme.mode;
   }
   theme.palette.forEach((c, i) => sh.el.style.setProperty(`--p${i}`, c));
-  for (const node of decoration(theme.deco)) sh.el.append(node);
+  const scenery = decoration(theme.deco);
+  for (const node of scenery) sh.el.append(node);
+  if (scenery.length) sh.el.classList.add('has-props');
 
   // Bildschirm anlassen, solange der Timer läuft (wo der Browser das erlaubt)
   let wake = null;

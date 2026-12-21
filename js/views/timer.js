@@ -11,6 +11,7 @@ import {
 import { openTimerStage } from './timer-stage.js';
 
 const SEEDED_KEY = 'timer:seeded';
+const QUICK_KEY = 'timer:quick';
 const QUICK_MINUTES = [1, 5, 10, 15, 20, 30];
 const VIEW_HINT = { hourglass: 'Sand rieselt nach unten', digits: 'große Ziffern', circle: 'bunte Scheibe läuft ab' };
 
@@ -62,6 +63,12 @@ const summary = (t) => t.phases.length === 1
   : t.phases.map((p) => `${p.name} ${durationText(p.seconds)}`).join(' · ');
 const viewsText = (t) => VIEWS.filter((v) => t.views.includes(v.key)).map((v) => v.name).join(', ');
 
+const VIEW_KEYS = VIEWS.map((v) => v.key);
+const cleanQuickPrefs = (raw) => {
+  const views = VIEW_KEYS.filter((k) => raw && Array.isArray(raw.views) && raw.views.includes(k));
+  return { views: views.length ? views : ['digits', 'circle'], theme: raw && THEMES.some((t) => t.key === raw.theme) ? raw.theme : 'classic' };
+};
+
 // ------------------------------------------------------------------ Seite
 
 export async function renderTimer(app, isCurrent = sameRoute()) {
@@ -87,18 +94,46 @@ export async function renderTimer(app, isCurrent = sameRoute()) {
         h('button', { class: 'icon-btn timer-edit', type: 'button', 'aria-label': `${t.name} bearbeiten`, onclick: () => openTimerEditor(t, { onChanged: rerender }) }, icon('edit', 20))));
   };
 
+  // Schnellstart: Anzeige (eine oder mehrere) und Theme sind wählbar und werden gemerkt.
+  const quickPrefs = cleanQuickPrefs(await db.metaGet(QUICK_KEY, null));
+  const quickViews = h('div', { class: 'quick-views', role: 'group', 'aria-label': 'Anzeige beim Schnellstart' });
+  const drawQuickViews = () => {
+    clear(quickViews);
+    for (const v of VIEWS) {
+      const on = quickPrefs.views.includes(v.key);
+      quickViews.append(h('button', {
+        class: 'quick-view', type: 'button', 'aria-pressed': String(on), 'data-view': v.key,
+        onclick: () => {
+          if (on && quickPrefs.views.length === 1) { toast('Mindestens eine Anzeige bleibt an.'); return; }
+          quickPrefs.views = VIEWS.map((x) => x.key).filter((k) => (k === v.key ? !on : quickPrefs.views.includes(k)));
+          db.metaSet(QUICK_KEY, { ...quickPrefs }).catch(() => {});
+          drawQuickViews();
+        },
+      }, on ? icon('check', 16) : null, v.name));
+    }
+  };
+  drawQuickViews();
+  const quickTheme = h('select', { id: 'tm-quick-theme', 'aria-label': 'Theme beim Schnellstart' }, THEMES.map((t) => h('option', { value: t.key }, t.name)));
+  quickTheme.value = quickPrefs.theme;
+  quickTheme.addEventListener('change', () => { quickPrefs.theme = quickTheme.value; db.metaSet(QUICK_KEY, { ...quickPrefs }).catch(() => {}); });
   const quick = h('div', { class: 'quick-row', role: 'group', 'aria-label': 'Schnellstart' },
     QUICK_MINUTES.map((m) => h('button', {
       class: 'quick-chip', type: 'button', 'data-min': String(m), 'aria-label': `${m} ${m === 1 ? 'Minute' : 'Minuten'} starten`,
-      onclick: () => start({ id: 'quick', name: `${m} ${m === 1 ? 'Minute' : 'Minuten'}`, theme: 'classic', views: ['circle', 'digits'], sound: true, vibrate: true, createdAt: 0, phases: [{ id: 'p1', name: 'Zeit', seconds: m * 60, color: 0 }] }),
+      onclick: () => start({ id: 'quick', name: `${m} ${m === 1 ? 'Minute' : 'Minuten'}`, theme: quickPrefs.theme, views: [...quickPrefs.views], sound: true, vibrate: true, createdAt: 0, phases: [{ id: 'p1', name: 'Zeit', seconds: m * 60, color: 0 }] }),
     }, `${m} Min`)));
+  const quickBlock = h('section', { class: 'card-block', 'aria-label': 'Schnell starten' },
+    h('h2', { class: 'sheet-section' }, 'Schnell starten'),
+    h('div', { class: 'quick-opts' },
+      h('div', { class: 'quick-opt' }, h('span', { class: 'quick-label' }, 'Anzeige'), quickViews),
+      h('label', { class: 'quick-opt quick-theme', for: 'tm-quick-theme' }, h('span', { class: 'quick-label' }, 'Theme'), quickTheme)),
+    quick);
 
   app.append(
     h('header', { class: 'topbar' },
       h('a', { class: 'icon-btn', href: '#/', 'aria-label': 'Zum Startmenü' }, icon('back')),
       h('h1', { class: 'title' }, 'Timer')),
     h('main', { class: 'page timer-page' },
-      h('section', { class: 'card-block' }, h('h2', { class: 'sheet-section' }, 'Schnell starten'), quick),
+      quickBlock,
       h('section', { class: 'timer-list', 'aria-label': 'Meine Timer' },
         h('div', { class: 'section-row' },
           h('h2', { class: 'sheet-section' }, 'Meine Timer'),

@@ -21,6 +21,7 @@ export const STRENGTH_TEXT = {
 export const MAX_PROFILES = 20;
 export const MAX_RULES = 60;
 export const MAX_HISTORY = 12;
+export const MAX_COMBINE = 5; // so viele Stärken lassen sich gleichzeitig ausgleichen
 export const HISTORY_WEIGHT_COUNT = 6; // so viele zuletzt gemerkte Einteilungen zählen beim Partnerwechsel mit
 
 const MIX_WEIGHT = 0.3; // Gewicht der gleichen Mischung gegenüber der gleichen Summe
@@ -100,8 +101,10 @@ export function checkRules(groups, rules) {
   return out;
 }
 
-/** Kennzahlen einer Einteilung: Durchschnitt je Gruppe, größte Abweichung vom Klassendurchschnitt und der Wert, den die Suche kleiner macht. */
-export function evaluate(groups, strengths = {}) {
+/** Mehrere Stärken zugleich: eine Liste von Zuordnungen (id → 1–5). Eine einzelne Zuordnung zählt als Liste mit einem Eintrag. */
+export const asDims = (strengths) => (Array.isArray(strengths) ? (strengths.length ? strengths : [{}]) : [strengths || {}]);
+
+function statsOf(groups, strengths) {
   const val = (id) => clampStrength(strengths[id]);
   const all = groups.flat();
   const n = all.length;
@@ -121,6 +124,24 @@ export function evaluate(groups, strengths = {}) {
   return { mean: mu, means, maxDev, spread: means.length ? Math.max(...means) - Math.min(...means) : 0, cost };
 }
 
+/**
+ * Kennzahlen einer Einteilung. Bei mehreren Stärken: je Stärke in `dims`, insgesamt der Durchschnitt aller Stärken (mean, means),
+ * die größte Abweichung und Streuung unter allen Stärken (maxDev, spread) und die mittlere Kostenzahl (cost).
+ */
+export function evaluate(groups, strengths = {}) {
+  const per = asDims(strengths).map((m) => statsOf(groups, m));
+  const D = per.length;
+  const means = groups.map((_, gi) => per.reduce((s, x) => s + x.means[gi], 0) / D);
+  return {
+    mean: per.reduce((s, x) => s + x.mean, 0) / D,
+    means,
+    maxDev: Math.max(...per.map((x) => x.maxDev)),
+    spread: Math.max(...per.map((x) => x.spread)),
+    cost: per.reduce((s, x) => s + x.cost, 0) / D,
+    dims: per,
+  };
+}
+
 /** Ein Wort für die Ausgeglichenheit (nur für die Lehrkraft gedacht). */
 export function balanceLabel(maxDev) {
   if (maxDev <= 0.26) return 'sehr ausgeglichen';
@@ -136,13 +157,16 @@ export function balanceLabel(maxDev) {
 export function generateGroups(opts) {
   const { ids, strengths = {}, groupCount, rules = [], history = new Map(), rng = Math.random, restarts = 6, rounds = 24 } = opts;
   const n = ids.length;
-  if (n === 0) return { groups: [], violations: [], mean: 0, means: [], maxDev: 0, spread: 0, cost: 0 };
+  if (n === 0) return { groups: [], violations: [], mean: 0, means: [], maxDev: 0, spread: 0, cost: 0, dims: [] };
   const sizes = groupSizes(n, groupCount);
   const k = sizes.length;
-  const val = ids.map((id) => clampStrength(strengths[id]));
+  const dimMaps = asDims(strengths);
+  const D = dimMaps.length;
+  const val = dimMaps.map((m) => ids.map((id) => clampStrength(m[id]))); // val[d][i]
   const index = new Map(ids.map((id, i) => [id, i]));
-  const mu = val.reduce((a, b) => a + b, 0) / n;
-  const p = LEVELS.map((l) => val.filter((v) => v === l).length / n);
+  const mu = val.map((v) => v.reduce((a, b) => a + b, 0) / n);
+  const p = val.map((v) => LEVELS.map((l) => v.filter((x) => x === l).length / n));
+  const sig = ids.map((_, i) => val.map((v) => v[i]).join(',')); // Kinder mit gleicher Kennung sind für die Suche austauschbar
 
   // Regeln in Zahlen
   const rs = activeRules(rules, ids);
@@ -171,18 +195,21 @@ export function generateGroups(opts) {
   // Zustand
   const gOf = new Int32Array(n);
   const members = Array.from({ length: k }, () => []);
-  const sum = new Float64Array(k);
-  const cnt = Array.from({ length: k }, () => new Int32Array(6));
+  const sum = Array.from({ length: D }, () => new Float64Array(k));
+  const cnt = Array.from({ length: D }, () => Array.from({ length: k }, () => new Int32Array(6)));
   const gCost = new Float64Array(k);
   let tCost = 0;
 
   const groupCost = (gi) => {
     const m = members[gi];
-    const dev = sum[gi] - sizes[gi] * mu;
-    let c = BALANCE_SCALE * dev * dev;
-    for (let li = 0; li < 5; li += 1) {
-      const d = cnt[gi][li + 1] - sizes[gi] * p[li];
-      c += BALANCE_SCALE * MIX_WEIGHT * d * d;
+    let c = 0;
+    for (let dd = 0; dd < D; dd += 1) { // jede Stärke zählt gleich viel
+      const dev = sum[dd][gi] - sizes[gi] * mu[dd];
+      c += (BALANCE_SCALE / D) * dev * dev;
+      for (let li = 0; li < 5; li += 1) {
+        const d = cnt[dd][gi][li + 1] - sizes[gi] * p[dd][li];
+        c += (BALANCE_SCALE / D) * MIX_WEIGHT * d * d;
+      }
     }
     for (let a = 0; a < m.length; a += 1) {
       for (let b = a + 1; b < m.length; b += 1) {
@@ -202,8 +229,11 @@ export function generateGroups(opts) {
     return c;
   };
   const rebuild = () => {
-    for (let gi = 0; gi < k; gi += 1) { members[gi].length = 0; sum[gi] = 0; cnt[gi].fill(0); }
-    for (let i = 0; i < n; i += 1) { members[gOf[i]].push(i); sum[gOf[i]] += val[i]; cnt[gOf[i]][val[i]] += 1; }
+    for (let gi = 0; gi < k; gi += 1) { members[gi].length = 0; for (let dd = 0; dd < D; dd += 1) { sum[dd][gi] = 0; cnt[dd][gi].fill(0); } }
+    for (let i = 0; i < n; i += 1) {
+      members[gOf[i]].push(i);
+      for (let dd = 0; dd < D; dd += 1) { sum[dd][gOf[i]] += val[dd][i]; cnt[dd][gOf[i]][val[dd][i]] += 1; }
+    }
     for (let gi = 0; gi < k; gi += 1) gCost[gi] = groupCost(gi);
     tCost = together.length ? togetherCost() : 0;
   };
@@ -215,8 +245,12 @@ export function generateGroups(opts) {
     const b = gOf[j];
     members[a][members[a].indexOf(i)] = j;
     members[b][members[b].indexOf(j)] = i;
-    sum[a] += val[j] - val[i]; sum[b] += val[i] - val[j];
-    cnt[a][val[i]] -= 1; cnt[a][val[j]] += 1; cnt[b][val[j]] -= 1; cnt[b][val[i]] += 1;
+    for (let dd = 0; dd < D; dd += 1) {
+      const vi = val[dd][i];
+      const vj = val[dd][j];
+      sum[dd][a] += vj - vi; sum[dd][b] += vi - vj;
+      cnt[dd][a][vi] -= 1; cnt[dd][a][vj] += 1; cnt[dd][b][vj] -= 1; cnt[dd][b][vi] += 1;
+    }
     gOf[i] = b; gOf[j] = a;
   };
   /** Tauscht und behält den Tausch, wenn er nicht schlechter ist (accept: erlaubte Verschlechterung). Gibt die Änderung zurück oder null. */
@@ -241,7 +275,7 @@ export function generateGroups(opts) {
       improved = false;
       shuffleArr(pairs);
       for (const [i, j] of pairs) {
-        if (gOf[i] === gOf[j] || (trivial && val[i] === val[j])) continue; // gleich starke Kinder tauschen bringt ohne Regeln und Verlauf nichts
+        if (gOf[i] === gOf[j] || (trivial && sig[i] === sig[j])) continue; // gleich starke Kinder tauschen bringt ohne Regeln und Verlauf nichts
         const d = trySwap(i, j, -EPS);
         if (d !== null) improved = true;
       }
@@ -292,7 +326,7 @@ const intIn = (v, min, max, dflt) => (Number.isFinite(v) ? Math.min(max, Math.ma
 
 export const emptyGroupRecord = (classId) => ({
   classId, profiles: [], rules: [], history: [],
-  opts: { mode: 'count', count: 4, size: 4, avoidRepeat: true, profileId: '' },
+  opts: { mode: 'count', count: 4, size: 4, avoidRepeat: true, profileIds: [], temp: true },
 });
 
 /** Ein Eintrag je Klasse: Stärkenprofile, Regeln, gemerkte Einteilungen und die zuletzt gewählten Einstellungen. */
@@ -324,7 +358,10 @@ export function cleanGroupRecord(raw) {
     return { id, ts: Number.isFinite(e.ts) ? e.ts : 0, title: text(e.title, 60), groups };
   }).filter(Boolean);
   const o = raw.opts && typeof raw.opts === 'object' ? raw.opts : {};
-  const profileId = idText(o.profileId);
+  // gewählte Stärken: gespeicherte Profile (mehrere möglich) und die Einschätzung „nur diesmal“. Ältere Einträge kennen nur profileId.
+  const wanted = Array.isArray(o.profileIds) ? o.profileIds : (o.profileId ? [o.profileId] : []);
+  const profileIds = [...new Set(wanted.map(idText).filter((id) => profiles.some((p) => p.id === id)))].slice(0, MAX_COMBINE);
+  const temp = typeof o.temp === 'boolean' ? o.temp : profileIds.length === 0;
   return {
     classId, profiles, rules, history,
     opts: {
@@ -332,7 +369,8 @@ export function cleanGroupRecord(raw) {
       count: intIn(o.count, 1, 30, 4),
       size: intIn(o.size, 2, 30, 4),
       avoidRepeat: o.avoidRepeat !== false,
-      profileId: profiles.some((p) => p.id === profileId) ? profileId : '',
+      profileIds,
+      temp,
     },
   };
 }

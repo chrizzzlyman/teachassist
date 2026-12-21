@@ -4,7 +4,7 @@ import { h, saveFile, isIOS, androidBridge, isAndroidApp, plural } from '../util
 import { openSheet, toast, icon, errorText } from '../ui.js';
 import {
   support, permission, getSettings, setBadge, setMorningPush, sendTestNotification, updateBadge, buildReminderIcs, syncWidget,
-  getAgendaSettings, setHideTitles, setAgendaPush, sendAgendaTest, ensureReminderPermission,
+  getAgendaSettings, setHideTitles, setAgendaPush, sendAgendaTest, ensureReminderPermission, setFullscreenReminders, testFullscreen,
 } from '../reminders.js';
 
 /** Abschnitt "Widget" in der Android-App: Widget hinzufügen und Stand neu übergeben. */
@@ -79,6 +79,44 @@ async function agendaSection(err) {
     },
   }, icon('check', 18), 'Testmitteilung senden');
 
+  // Vollbild-Erinnerung für Termine
+  const fsBox = h('input', { type: 'checkbox', id: 'rem-fullscreen', checked: settings.fullscreen });
+  fsBox.addEventListener('change', async () => {
+    err.replaceChildren();
+    fsBox.disabled = true;
+    try { await setFullscreenReminders(fsBox.checked); } catch (e) { fsBox.checked = !fsBox.checked; err.append(errorText(e.message)); }
+    fsBox.disabled = false;
+    fsState();
+  });
+  const fsLine = h('p', { class: 'hint', id: 'rem-fs-state' });
+  const fsSettings = h('button', {
+    class: 'btn block', type: 'button', id: 'rem-fs-settings', hidden: true,
+    onclick: () => { try { bridge.openFullScreenSettings(); } catch { err.replaceChildren(errorText('Die Einstellung lässt sich nicht öffnen. Öffne sie unter Einstellungen, Apps, TeachAssist, „Vollbild-Benachrichtigungen“.')); } },
+  }, icon('edit', 18), 'Vollbild-Erlaubnis öffnen');
+  function fsState() {
+    const allowed = !(android && bridge && typeof bridge.fullScreenAllowed === 'function') || bridge.fullScreenAllowed();
+    fsLine.textContent = !fsBox.checked ? '' : allowed
+      ? ''
+      : 'Android erlaubt Vollbild-Benachrichtigungen für diese App noch nicht. Ohne diese Erlaubnis erscheint nur die normale Einblendung.';
+    fsSettings.hidden = !(fsBox.checked && !allowed);
+  }
+  fsState();
+  const fsTest = h('button', {
+    class: 'btn block', type: 'button', id: 'rem-fs-test',
+    onclick: () => {
+      err.replaceChildren();
+      try {
+        const how = testFullscreen();
+        if (how === 'native') toast('Sperre jetzt den Bildschirm mit der Ein/Aus-Taste. In zehn Sekunden erscheint der Test.', { duration: 9000 });
+      } catch (e) { err.append(errorText(e.message)); }
+    },
+  }, icon('bell', 18), android ? 'Vollbild-Test in 10 Sekunden' : 'Vollbild-Hinweis testen');
+  const fsHint = android
+    ? 'Bei gesperrtem oder ausgeschaltetem Bildschirm erscheint ein Termin wie ein Wecker über dem ganzen Bildschirm. Auf dem Sperrbildschirm stehen dort nur Art, Tag und Uhrzeit, der Titel erst nach dem Entsperren. Benutzt du das Gerät gerade, zeigt Android stattdessen eine große Einblendung oben. Ist TeachAssist selbst offen, erscheint der Termin als Vollbild in der App. Aufgaben melden sich wie bisher.'
+    : 'Solange TeachAssist geöffnet ist, erscheint ein Termin als Hinweis über dem ganzen Bildschirm. Ist die App geschlossen oder im Hintergrund, kann ein Browser keinen Vollbild-Hinweis zeigen. Dann kommt die normale Mitteilung.';
+  const fsRow = h('div', { class: 'switch-row' }, h('label', { class: 'check-row', for: 'rem-fullscreen' }, fsBox,
+    h('span', { class: 'switch-text' }, h('strong', {}, 'Termine als Vollbild melden'), h('span', { class: 'hint' }, fsHint))));
+
   const sup = support();
   const bgRow = !android && sup.periodic
     ? (() => {
@@ -105,6 +143,10 @@ async function agendaSection(err) {
     permission() === 'granted' && !android ? null : ask,
     h('div', { class: 'switch-row' }, h('label', { class: 'check-row', for: 'rem-hide' }, hide,
       h('span', { class: 'switch-text' }, h('strong', {}, 'Titel in Mitteilungen verbergen'), h('span', { class: 'hint' }, 'Es steht nur „Termin“ oder „Aufgabe“ mit Datum und Uhrzeit dort. Gut, wenn andere dein Display sehen.')))),
+    fsRow,
+    fsLine,
+    fsSettings,
+    fsTest,
     bgRow,
     test,
     h('p', { class: 'hint' }, reliability));

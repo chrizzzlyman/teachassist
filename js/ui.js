@@ -162,9 +162,10 @@ export function openSheet({ title, subtitle = '', size = '', onClose = null } = 
     setSubtitle(t) { subEl.textContent = t; subEl.hidden = !t; },
     /** Fußzeile mit Buttons füllen */
     setActions(...buttons) {
+      const list = buttons.filter(Boolean);
       clear(footer);
-      footer.append(...buttons);
-      footer.hidden = buttons.length === 0;
+      footer.append(...list);
+      footer.hidden = list.length === 0;
     },
     close(result) {
       if (closed) return;

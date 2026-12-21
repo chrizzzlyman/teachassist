@@ -7,8 +7,9 @@ import { icon, openSheet, field, errorText, toast, confirmDialog, buzz, sameRout
 import { S } from '../state.js';
 import { backFromClass } from '../nav.js';
 import { loadGroupData, saveGroupData } from '../group-store.js';
+import { openGroupStage } from './groups-stage.js';
 import {
-  LEVELS, DEFAULT_STRENGTH, STRENGTH_TEXT, MAX_PROFILES, MAX_RULES, MAX_HISTORY,
+  LEVELS, DEFAULT_STRENGTH, STRENGTH_TEXT, MAX_PROFILES, MAX_RULES, MAX_HISTORY, MAX_COMBINE,
   generateGroups, groupSizes, groupCountForSize, pairHistory, evaluate, checkRules, balanceLabel, joinNames, clampStrength,
 } from '../groups.js';
 
@@ -42,9 +43,14 @@ export async function renderGroups(app, isCurrent = sameRoute()) {
     try { await saveGroupData(rec); return true; } catch (e) { toast(`Nicht gespeichert: ${e.message}`, { kind: 'error' }); return false; }
   };
 
-  const profile = () => rec.profiles.find((p) => p.id === rec.opts.profileId) || null;
-  const strengthMap = () => (profile() ? profile().strengths : ui.temp);
-  const strengthOf = (id) => clampStrength(strengthMap()[id] ?? DEFAULT_STRENGTH);
+  // Gewählte Stärken: gespeicherte Profile (beliebig kombinierbar) und optional die Einschätzung „nur diesmal“.
+  const activeProfiles = () => rec.opts.profileIds.map((id) => rec.profiles.find((p) => p.id === id)).filter(Boolean);
+  const sources = () => [
+    ...activeProfiles().map((p) => ({ name: p.name, map: p.strengths })),
+    ...(rec.opts.temp ? [{ name: 'Nur diesmal', map: ui.temp }] : []),
+  ];
+  const dimsFor = (ids) => sources().map((d) => Object.fromEntries(ids.map((id) => [id, clampStrength(d.map[id] ?? DEFAULT_STRENGTH)])));
+  const ratedCount = (map) => present().filter((s) => map[s.id] !== undefined).length;
   const present = () => students.filter((s) => !ui.absent.has(s.id));
   const groupCount = () => {
     const n = present().length;
@@ -109,26 +115,46 @@ export async function renderGroups(app, isCurrent = sameRoute()) {
       h('p', { class: 'hint', id: 'grp-split' }, n >= 2 ? `${plural(n, 'Kind', 'Kinder')}: ${splitText(n, groupCount())}` : 'Mindestens zwei Kinder müssen dabei sein.'));
   }
 
+  function toggleSource(id, on) {
+    if (id === 'temp') rec.opts.temp = on;
+    else if (on) rec.opts.profileIds = [...rec.opts.profileIds.filter((x) => x !== id), id].slice(0, MAX_COMBINE);
+    else rec.opts.profileIds = rec.opts.profileIds.filter((x) => x !== id);
+    draw();
+    save();
+  }
+
   function strengthCard() {
-    const p = profile();
-    const rated = present().filter((s) => strengthMap()[s.id] !== undefined).length;
-    const select = h('select', { id: 'grp-profile', 'aria-label': 'Stärken wählen' },
-      ...rec.profiles.map((x) => h('option', { value: x.id }, x.name)),
-      h('option', { value: 'temp' }, 'Neu einschätzen (nur diesmal)'));
-    select.value = p ? p.id : 'temp';
-    select.addEventListener('change', async () => {
-      const prev = profile();
-      rec.opts.profileId = select.value === 'temp' ? '' : select.value;
-      if (!rec.opts.profileId && !Object.keys(ui.temp).length && prev) ui.temp = { ...prev.strengths }; // Ausgangspunkt: das bisherige Profil
-      await save();
-      draw();
-    });
+    const total = activeProfiles().length + (rec.opts.temp ? 1 : 0);
+    const full = total >= MAX_COMBINE;
+    const row = ({ id, name, map, sub }) => {
+      const on = id === 'temp' ? rec.opts.temp : rec.opts.profileIds.includes(id);
+      const box = h('input', {
+        type: 'checkbox', class: 'toggle combo-check', role: 'switch', id: `grp-combo-${id}`, 'data-id': id, checked: on, disabled: !on && full,
+        'aria-label': `${name} einbeziehen`,
+      });
+      box.addEventListener('change', () => toggleSource(id, box.checked));
+      return h('li', { class: `combo-row${on ? ' on' : ''}`, 'data-id': id },
+        box,
+        h('label', { class: 'combo-text', for: `grp-combo-${id}` }, h('strong', {}, name), h('span', { class: 'hint' }, sub)),
+        h('button', {
+          class: 'btn small combo-edit', type: 'button', 'data-id': id, id: id === 'temp' ? 'grp-rate-temp' : null,
+          'aria-label': id === 'temp' ? 'Nur diesmal einschätzen' : `Profil ${name} bearbeiten`,
+          onclick: () => openStrengthSheet(id === 'temp' ? null : rec.profiles.find((x) => x.id === id)),
+        }, icon('edit', 16), id === 'temp' ? 'Einschätzen' : 'Bearbeiten'));
+    };
+    const sub = (map) => `${ratedCount(map)} von ${present().length} eingeschätzt`;
+    const names = sources().map((d) => d.name);
     return h('section', { class: 'card-block', 'aria-label': 'Stärken' },
-      h('div', { class: 'card-head' }, h('h2', {}, 'Stärken'), h('span', { class: 'subtitle', id: 'grp-rated' }, `${rated} von ${present().length} eingeschätzt`)),
-      h('p', { class: 'hint' }, 'Von 1 (braucht viel Unterstützung) bis 5 (sehr stark). Gespeichert als Profil, z. B. „Mathe“, oder bei jedem Mal neu. Nicht eingeschätzte Kinder zählen als 3.'),
-      select,
+      h('div', { class: 'card-head' }, h('h2', {}, 'Stärken'),
+        h('span', { class: 'subtitle', id: 'grp-combo-count' }, total === 0 ? 'Keine gewählt' : total === 1 ? '1 gewählt' : `${total} kombiniert`)),
+      h('p', { class: 'hint' }, 'Von 1 (braucht viel Unterstützung) bis 5 (sehr stark). Wähle eine oder mehrere Stärken, z. B. Tempo und Aufgabenverständnis: Alle gewählten werden gleichzeitig ausgeglichen. Nicht eingeschätzte Kinder zählen als 3.'),
+      h('ul', { class: 'combo-list', id: 'grp-combo-list' },
+        rec.profiles.map((x) => row({ id: x.id, name: x.name, map: x.strengths, sub: sub(x.strengths) })),
+        row({ id: 'temp', name: 'Nur diesmal', map: ui.temp, sub: `${sub(ui.temp)}, wird nicht gespeichert` })),
+      total >= 2 ? h('p', { class: 'hint combo-note', id: 'grp-combo-note' }, `Kombiniert: ${joinNames(names)}.`)
+        : total === 0 ? h('p', { class: 'hint combo-note', id: 'grp-combo-note' }, 'Ohne Stärken wird zufällig gemischt.') : null,
+      full ? h('p', { class: 'hint' }, `Mehr als ${MAX_COMBINE} Stärken gleichzeitig sind nicht möglich.`) : null,
       h('div', { class: 'card-actions' },
-        h('button', { class: 'btn', id: 'grp-rate', type: 'button', onclick: () => openStrengthSheet() }, icon('edit', 18), p ? 'Profil bearbeiten' : 'Einschätzen'),
         h('button', { class: 'btn', id: 'grp-new-profile', type: 'button', disabled: rec.profiles.length >= MAX_PROFILES, onclick: () => newProfileSheet() }, icon('plus', 18), 'Neues Profil')));
   }
 
@@ -152,16 +178,22 @@ export async function renderGroups(app, isCurrent = sameRoute()) {
   }
 
   // ------------------------------------------------------------ Einteilung
-  function runGenerate({ scroll = true } = {}) {
+  /** Erzeugt eine Einteilung mit den eingestellten Werten und merkt sie in der Seite (ohne zu zeichnen). */
+  function generateAndStore() {
     const people = present();
-    if (people.length < 2) { toast('Mindestens zwei Kinder müssen dabei sein.'); return; }
+    if (people.length < 2) { toast('Mindestens zwei Kinder müssen dabei sein.'); return false; }
     const ids = people.map((s) => s.id);
-    const strengths = Object.fromEntries(ids.map((id) => [id, strengthOf(id)]));
+    const strengths = dimsFor(ids);
     const res = generateGroups({
       ids, strengths, groupCount: groupCount(), rules: rec.rules, history: rec.opts.avoidRepeat ? pairHistory(rec.history) : new Map(),
     });
-    ui.result = { groups: res.groups, strengths, savedId: '', n: ++resultCounter };
+    ui.result = { groups: res.groups, strengths, labels: sources().map((d) => d.name), savedId: '', n: ++resultCounter };
     ui.selected = '';
+    return true;
+  }
+
+  function runGenerate({ scroll = true } = {}) {
+    if (!generateAndStore()) return;
     buzz(12);
     draw();
     if (scroll && matchMedia('(max-width: 899px)').matches) { // schmale Anzeige: die Einteilung liegt unter den Einstellungen, also dorthin blättern
@@ -175,13 +207,14 @@ export async function renderGroups(app, isCurrent = sameRoute()) {
       : `${joinNames(v.ids.map(nameOf))} sollten zusammen sein, sind aber getrennt.`;
   }
 
-  function groupCard(g, gi, { stage = false } = {}) {
+  function groupCard(g, gi) {
     const r = ui.result;
-    const mean = g.length ? g.reduce((s, id) => s + (r.strengths[id] ?? DEFAULT_STRENGTH), 0) / g.length : 0;
+    const vals = (id) => r.strengths.map((m) => m[id] ?? DEFAULT_STRENGTH);
+    const means = r.strengths.map((m) => (g.length ? g.reduce((s, id) => s + (m[id] ?? DEFAULT_STRENGTH), 0) / g.length : 0));
+    const shown = ui.showStrengths && r.strengths.length > 0;
     const kids = g.map((id) => {
       const label = [nameOf(id)];
-      const badge = !stage && ui.showStrengths ? h('span', { class: 'kid-strength', 'aria-label': `Stärke ${r.strengths[id] ?? DEFAULT_STRENGTH}` }, String(r.strengths[id] ?? DEFAULT_STRENGTH)) : null;
-      if (stage) return h('li', { class: 'stage-kid' }, label);
+      const badge = shown ? h('span', { class: `kid-strength${r.strengths.length > 1 ? ' multi' : ''}`, 'aria-label': `Stärke ${vals(id).join(' und ')}` }, vals(id).join('·')) : null;
       return h('li', {}, h('button', {
         class: 'group-kid', type: 'button', 'data-id': id, 'aria-pressed': String(ui.selected === id),
         onclick: () => pickKid(id),
@@ -190,7 +223,7 @@ export async function renderGroups(app, isCurrent = sameRoute()) {
     return h('article', { class: `group-card a-${COLORS[gi % COLORS.length]}`, 'data-group': String(gi + 1) },
       h('header', { class: 'group-head' },
         h('h3', {}, `Gruppe ${gi + 1}`),
-        !stage && ui.showStrengths ? h('span', { class: 'group-mean', title: 'Durchschnittliche Stärke' }, `Ø ${decimal(mean)}`) : null),
+        shown ? h('span', { class: 'group-mean', title: 'Durchschnittliche Stärke' }, `Ø ${means.map(decimal).join(' · ')}`) : null),
       h('ul', { class: 'group-kids' }, kids));
   }
 
@@ -215,14 +248,19 @@ export async function renderGroups(app, isCurrent = sameRoute()) {
     const ev = evaluate(r.groups, r.strengths);
     const violations = checkRules(r.groups, rec.rules);
     const tipp = h('p', { class: 'hint' }, 'Zum Tauschen zwei Kinder nacheinander antippen.');
-    const strBtn = h('button', { class: 'btn small', id: 'grp-show-strengths', type: 'button', 'aria-pressed': String(ui.showStrengths), onclick: () => { ui.showStrengths = !ui.showStrengths; draw(); } },
+    const hasDims = r.strengths.length > 0;
+    const range = ev.dims.map((d) => `${decimal(Math.min(...d.means))} bis ${decimal(Math.max(...d.means))}`);
+    const strBtn = !hasDims ? null : h('button', { class: 'btn small', id: 'grp-show-strengths', type: 'button', 'aria-pressed': String(ui.showStrengths), onclick: () => { ui.showStrengths = !ui.showStrengths; draw(); } },
       icon('eye', 18), ui.showStrengths ? 'Stärken ausblenden' : 'Stärken zeigen');
     return h('section', { class: 'group-result', id: 'grp-result', 'aria-label': 'Einteilung' },
       h('div', { class: 'card-head' },
         h('h2', {}, plural(r.groups.length, 'Gruppe', 'Gruppen')),
-        ui.showStrengths
-          ? h('span', { class: `balance ${ev.maxDev <= 0.26 ? 'good' : ev.maxDev <= 0.55 ? 'ok' : 'weak'}`, id: 'grp-balance' }, `${balanceLabel(ev.maxDev)} · Ø ${decimal(Math.min(...ev.means))} bis ${decimal(Math.max(...ev.means))}`)
+        ui.showStrengths && hasDims
+          ? h('span', { class: `balance ${ev.maxDev <= 0.26 ? 'good' : ev.maxDev <= 0.55 ? 'ok' : 'weak'}`, id: 'grp-balance' }, `${balanceLabel(ev.maxDev)} · Ø ${range.join(' | ')}`)
           : null),
+      ui.showStrengths && r.strengths.length > 1
+        ? h('p', { class: 'hint', id: 'grp-dims' }, `Reihenfolge der Zahlen: ${(r.labels || []).join(', ')}.`)
+        : null,
       violations.length
         ? h('div', { class: 'banner warn', role: 'alert', id: 'grp-violations' }, icon('warn', 20), h('div', {}, h('strong', {}, 'Nicht alle Regeln lassen sich einhalten:'), ...violations.map((v) => h('p', {}, violationText(v)))))
         : null,
@@ -263,10 +301,16 @@ export async function renderGroups(app, isCurrent = sameRoute()) {
   }
 
   function openStage() {
-    const sh = openSheet({ title: 'Gruppen', subtitle: cls.name, size: 'stage' });
-    sh.el.parentElement.classList.add('stage-overlay');
-    sh.body.append(h('div', { class: 'group-grid stage-grid', id: 'grp-stage-grid' }, ui.result.groups.map((g, gi) => groupCard(g, gi, { stage: true }))));
-    sh.setActions(h('button', { class: 'btn primary', type: 'button', onclick: () => sh.close() }, 'Schließen'));
+    if (present().length < 2) { toast('Mindestens zwei Kinder müssen dabei sein.'); return; }
+    openGroupStage({
+      className: cls.name,
+      nameOf,
+      presentIds: () => present().map((s) => s.id),
+      plannedCount: () => groupCount(),
+      getGroups: () => (ui.result ? ui.result.groups.map((g) => [...g]) : null),
+      deal: () => (generateAndStore() ? ui.result.groups.map((g) => [...g]) : null),
+      onClose: () => draw(),
+    });
   }
 
   function historyCard() {
@@ -285,18 +329,16 @@ export async function renderGroups(app, isCurrent = sameRoute()) {
 
   function showHistory(e) {
     const ids = e.groups.flat();
-    const strengths = Object.fromEntries(ids.map((id) => [id, strengthOf(id)]));
-    ui.result = { groups: e.groups.map((g) => g.filter((id) => byId.has(id))).filter((g) => g.length), strengths, savedId: e.id, n: ++resultCounter };
+    ui.result = { groups: e.groups.map((g) => g.filter((id) => byId.has(id))).filter((g) => g.length), strengths: dimsFor(ids), labels: sources().map((d) => d.name), savedId: e.id, n: ++resultCounter };
     ui.selected = '';
     draw();
     if (matchMedia('(max-width: 899px)').matches) requestAnimationFrame(() => document.getElementById('grp-result')?.scrollIntoView({ block: 'start' }));
   }
 
   // ------------------------------------------------------------ Fenster: Stärken
-  function openStrengthSheet() {
-    const p = profile();
+  function openStrengthSheet(p = null) { // p: ein gespeichertes Profil, null = „nur diesmal“
     const sh = openSheet({ title: p ? `Stärken: ${p.name}` : 'Stärken (nur diesmal)', subtitle: 'Wie stark arbeitet das Kind in diesem Bereich?', size: 'wide', onClose: () => draw() });
-    const map = strengthMap();
+    const map = p ? p.strengths : ui.temp;
     const err = h('div');
     const persist = async () => { if (p) { const ok = await save(); if (!ok) err.replaceChildren(errorText('Nicht gespeichert.')); } };
     const legend = h('ul', { class: 'strength-legend' }, LEVELS.map((l) => h('li', {}, h('b', {}, String(l)), ` ${STRENGTH_TEXT[l]}`)));
@@ -319,7 +361,7 @@ export async function renderGroups(app, isCurrent = sameRoute()) {
       legend,
       h('ul', { class: 'strength-list' }, rows),
       h('div', { class: 'card-actions' },
-        h('button', { class: 'btn', type: 'button', onclick: async () => { for (const s of students) map[s.id] = DEFAULT_STRENGTH; await persist(); sh.close(); openStrengthSheet(); } }, 'Alle auf 3 setzen')),
+        h('button', { class: 'btn', type: 'button', onclick: async () => { for (const s of students) map[s.id] = DEFAULT_STRENGTH; await persist(); sh.close(); openStrengthSheet(p); } }, 'Alle auf 3 setzen')),
       p ? h('div', { class: 'field-row' },
         field('Name des Profils', (() => {
           const inp = h('input', { type: 'text', id: 'grp-profile-name', value: p.name, maxLength: 40, autocomplete: 'off' });
@@ -329,7 +371,7 @@ export async function renderGroups(app, isCurrent = sameRoute()) {
         h('div', { class: 'field' }, h('span', { class: 'label' }, 'Profil'), h('button', { class: 'btn danger-outline', id: 'grp-delete-profile', type: 'button', onclick: async () => {
           if (!(await confirmDialog({ title: `Profil „${p.name}“ löschen?`, message: 'Die gespeicherten Stärken dieses Profils gehen verloren. Andere Profile bleiben.', confirmLabel: 'Löschen', danger: true }))) return;
           rec.profiles = rec.profiles.filter((x) => x.id !== p.id);
-          rec.opts.profileId = '';
+          rec.opts.profileIds = rec.opts.profileIds.filter((x) => x !== p.id);
           await save();
           sh.close();
         } }, icon('trash', 18), 'Profil löschen')))
@@ -337,14 +379,14 @@ export async function renderGroups(app, isCurrent = sameRoute()) {
       err);
     if (!p) {
       sh.setActions(
-        h('button', { class: 'btn', id: 'grp-save-profile', type: 'button', disabled: rec.profiles.length >= MAX_PROFILES, onclick: () => { sh.close(); newProfileSheet({ strengths: { ...ui.temp } }); } }, 'Als Profil speichern'),
+        h('button', { class: 'btn', id: 'grp-save-profile', type: 'button', disabled: rec.profiles.length >= MAX_PROFILES, onclick: () => { sh.close(); newProfileSheet({ strengths: { ...ui.temp }, fromTemp: true }); } }, 'Als Profil speichern'),
         h('button', { class: 'btn primary', type: 'button', onclick: () => sh.close() }, 'Fertig'));
     } else {
       sh.setActions(h('button', { class: 'btn primary', type: 'button', onclick: () => sh.close() }, 'Fertig'));
     }
   }
 
-  function newProfileSheet({ strengths = {} } = {}) {
+  function newProfileSheet({ strengths = {}, fromTemp = false } = {}) {
     const sh = openSheet({ title: 'Neues Profil', subtitle: 'Zum Beispiel Mathe, Lesen oder Sport', size: 'small' });
     const name = h('input', { type: 'text', id: 'grp-new-name', maxLength: 40, autocomplete: 'off', placeholder: 'z. B. Mathe' });
     const err = h('div');
@@ -354,11 +396,12 @@ export async function renderGroups(app, isCurrent = sameRoute()) {
       if (rec.profiles.length >= MAX_PROFILES) { err.replaceChildren(errorText(`Mehr als ${MAX_PROFILES} Profile sind nicht möglich.`)); return; }
       const p = { id: uid(), name: value, strengths };
       rec.profiles.push(p);
-      rec.opts.profileId = p.id;
+      if (fromTemp) rec.opts.temp = false; // die Einschätzung ist jetzt ein Profil
+      rec.opts.profileIds = [...rec.opts.profileIds, p.id].slice(-MAX_COMBINE);
       if (!(await save())) return;
       sh.close();
       draw();
-      if (!Object.keys(strengths).length) openStrengthSheet();
+      if (!Object.keys(strengths).length) openStrengthSheet(p);
     };
     name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); create(); } });
     sh.body.append(field('Name', name), err);
@@ -426,6 +469,7 @@ export async function renderGroups(app, isCurrent = sameRoute()) {
       h('div', { class: 'groups-setup' },
         whoCard(), countCard(), strengthCard(), rulesCard(), repeatRow(),
         h('button', { class: 'btn primary big block', id: 'grp-generate', type: 'button', disabled: !canGo, onclick: () => runGenerate() }, icon('shuffle', 22), 'Gruppen bilden'),
+        h('button', { class: 'btn big block', id: 'grp-stage-open', type: 'button', disabled: !canGo, onclick: () => openStage() }, icon('eye', 22), 'Klassenansicht mit Auslosung'),
         historyCard()),
       h('div', { class: 'groups-out' }, resultBlock() || h('section', { class: 'card-block groups-hint' }, h('p', { class: 'hint' }, 'Hier erscheint die Einteilung. Sie wirkt zufällig und ist so ausgeglichen wie möglich.')))));
   }
