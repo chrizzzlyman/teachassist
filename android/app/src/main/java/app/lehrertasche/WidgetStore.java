@@ -36,6 +36,7 @@ final class WidgetStore {
     private static final String KEY_DATA = "data";
     private static final String PREFS_APP = "app";
     private static final String KEY_SECURE = "secure";
+    private static final String KEY_SCHEME = "scheme";
     private static final int MAX_JSON_CHARS = 200_000;
     private static final int MAX_ROWS = 100;
 
@@ -121,5 +122,14 @@ final class WidgetStore {
     static void setSecure(Context ctx, boolean on) {
         SharedPreferences.Editor e = ctx.getSharedPreferences(PREFS_APP, Context.MODE_PRIVATE).edit();
         e.putBoolean(KEY_SECURE, on).apply();
+    }
+
+    /** Farbschema der App: "light", "dark" oder "auto" (wie das Gerät). */
+    static String scheme(Context ctx) {
+        return ctx.getSharedPreferences(PREFS_APP, Context.MODE_PRIVATE).getString(KEY_SCHEME, "auto");
+    }
+
+    static void setScheme(Context ctx, String scheme) {
+        ctx.getSharedPreferences(PREFS_APP, Context.MODE_PRIVATE).edit().putString(KEY_SCHEME, scheme).apply();
     }
 }

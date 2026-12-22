@@ -16,6 +16,9 @@ import { calSettings, remindLabel } from '../plan.js';
 import { STATES } from '../dates.js';
 import { getPlusMinus, setPlusMinus } from '../grade-prefs.js';
 import { DEFAULT_STEP, STEPS } from '../grades.js';
+import { SCHEMES, getScheme, setScheme } from '../scheme.js';
+import { TILES, TILE_BY_KEY, getHiddenTiles } from '../tiles.js';
+import { openTilesSheet } from './tiles.js';
 import { APP_VERSION } from '../version.js';
 import * as vault from '../vault.js';
 import * as db from '../db.js';
@@ -25,8 +28,8 @@ const decimal = (n) => String(n).replace('.', ',');
 
 export async function renderSettings(app, isCurrent = sameRoute()) {
   const here = location.hash;
-  const [last, plusMinus, stepRaw, auto, vaultSetUp, cal] = await Promise.all([
-    lastBackupAt(), getPlusMinus(), db.metaGet('grades:step', DEFAULT_STEP), vault.getAutoLock(), db.get('vault', 'meta'), calSettings(),
+  const [last, plusMinus, stepRaw, auto, vaultSetUp, cal, hiddenTiles] = await Promise.all([
+    lastBackupAt(), getPlusMinus(), db.metaGet('grades:step', DEFAULT_STEP), vault.getAutoLock(), db.get('vault', 'meta'), calSettings(), getHiddenTiles(),
   ]);
   if (!isCurrent()) return;
   const step = STEPS.includes(stepRaw) ? stepRaw : DEFAULT_STEP;
@@ -69,6 +72,31 @@ export async function renderSettings(app, isCurrent = sameRoute()) {
     h('label', { class: 'set-text', for: 'set-pm' }, h('strong', {}, 'Plus und Minus bei Noten'), pmStatus),
     pmBox);
 
+  // Hell, dunkel oder wie das Gerät: wirkt sofort
+  const schemeBox = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Farbschema' });
+  const schemeErr = h('div');
+  const drawScheme = () => {
+    clear(schemeBox);
+    for (const s of SCHEMES) {
+      schemeBox.append(h('button', {
+        class: 'seg', type: 'button', id: `set-scheme-${s.key}`, 'aria-pressed': String(getScheme() === s.key),
+        onclick: () => {
+          const kept = setScheme(s.key);
+          drawScheme();
+          schemeBox.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+          schemeErr.replaceChildren(...(kept ? [] : [errorText('Gilt nur bis zum Schließen: Der Speicher ist gesperrt.')]));
+        },
+      }, s.icon ? icon(s.icon, 18) : null, s.name));
+    }
+  };
+  drawScheme();
+  const schemeRow = h('div', { class: 'set-scheme' },
+    h('div', { class: 'set-line' }, h('span', { class: 'set-ico', 'aria-hidden': 'true' }, icon('palette', 22)), h('span', { class: 'set-text' }, h('strong', {}, 'Hell oder dunkel'), h('span', { class: 'set-status' }, 'Automatisch richtet sich nach dem Gerät'))),
+    schemeBox, schemeErr);
+  const tilesStatus = !hiddenTiles.size ? 'Alle sichtbar'
+    : hiddenTiles.size <= 3 ? `Ausgeblendet: ${[...hiddenTiles].map((k) => TILE_BY_KEY[k].title).join(', ')}`
+      : `${hiddenTiles.size} von ${TILES.length - 1} ausgeblendet`;
+
   const group = (area, iconName, title, ...rows) => h('section', { class: `set-group a-${area}`, 'aria-label': title },
     h('h2', { class: 'set-head' }, icon(iconName, 20), title),
     h('div', { class: 'set-list' }, ...rows));
@@ -106,6 +134,8 @@ export async function renderSettings(app, isCurrent = sameRoute()) {
           onclick: () => openBackupSheet({ onChanged: rerender }), id: 'set-backup',
         })),
       group('einstellungen', 'eye', 'Anzeige',
+        schemeRow,
+        row({ iconName: 'tiles', title: 'Kacheln im Startmenü', status: tilesStatus, onclick: () => openTilesSheet({ onClose: rerender }), id: 'set-tiles' }),
         row({
           iconName: 'eye', title: 'Bildschirm anlassen',
           status: !screenSupported() ? 'In diesem Browser nicht möglich' : isKeepOn() ? 'An, solange du die App benutzt' : 'Aus',

@@ -6,9 +6,10 @@ import { h, clear, uid } from '../util.js';
 import { icon, sameRoute, openSheet, confirmDialog, field, errorText, toast } from '../ui.js';
 import * as db from '../db.js';
 import {
-  MAX_TIMERS, MAX_PHASES, MAX_PHASE_SECONDS, PHASE_COLORS, THEMES, VIEWS, themeOf, cleanTimer, cleanTimers, exampleTimers, totalSeconds, durationText,
+  MAX_TIMERS, MAX_PHASES, MAX_PHASE_SECONDS, PHASE_COLORS, THEMES, VIEWS, SYMBOLS, symbolName, guessSymbol, themeOf, cleanTimer, cleanTimers, exampleTimers, totalSeconds, durationText,
 } from '../timer.js';
 import { openTimerStage } from './timer-stage.js';
+import { workSymbol } from './work-symbols.js';
 
 const SEEDED_KEY = 'timer:seeded';
 const QUICK_KEY = 'timer:quick';
@@ -66,7 +67,7 @@ const viewsText = (t) => VIEWS.filter((v) => t.views.includes(v.key)).map((v) =>
 const VIEW_KEYS = VIEWS.map((v) => v.key);
 const cleanQuickPrefs = (raw) => {
   const views = VIEW_KEYS.filter((k) => raw && Array.isArray(raw.views) && raw.views.includes(k));
-  return { views: views.length ? views : ['digits', 'circle'], theme: raw && THEMES.some((t) => t.key === raw.theme) ? raw.theme : 'classic' };
+  return { views: views.length ? views : ['digits', 'circle'], theme: raw && THEMES.some((t) => t.key === raw.theme) ? raw.theme : 'classic', symbol: raw && SYMBOLS.some((s) => s.key === raw.symbol) ? raw.symbol : '' };
 };
 
 // ------------------------------------------------------------------ Seite
@@ -116,16 +117,20 @@ export async function renderTimer(app, isCurrent = sameRoute()) {
   const quickTheme = h('select', { id: 'tm-quick-theme', 'aria-label': 'Theme beim Schnellstart' }, THEMES.map((t) => h('option', { value: t.key }, t.name)));
   quickTheme.value = quickPrefs.theme;
   quickTheme.addEventListener('change', () => { quickPrefs.theme = quickTheme.value; db.metaSet(QUICK_KEY, { ...quickPrefs }).catch(() => {}); });
+  const quickSymbol = h('select', { id: 'tm-quick-symbol', 'aria-label': 'Arbeitssymbol beim Schnellstart' }, h('option', { value: '' }, 'Ohne'), SYMBOLS.map((s) => h('option', { value: s.key }, s.name)));
+  quickSymbol.value = quickPrefs.symbol;
+  quickSymbol.addEventListener('change', () => { quickPrefs.symbol = quickSymbol.value; db.metaSet(QUICK_KEY, { ...quickPrefs }).catch(() => {}); });
   const quick = h('div', { class: 'quick-row', role: 'group', 'aria-label': 'Schnellstart' },
     QUICK_MINUTES.map((m) => h('button', {
       class: 'quick-chip', type: 'button', 'data-min': String(m), 'aria-label': `${m} ${m === 1 ? 'Minute' : 'Minuten'} starten`,
-      onclick: () => start({ id: 'quick', name: `${m} ${m === 1 ? 'Minute' : 'Minuten'}`, theme: quickPrefs.theme, views: [...quickPrefs.views], sound: true, vibrate: true, createdAt: 0, phases: [{ id: 'p1', name: 'Zeit', seconds: m * 60, color: 0 }] }),
+      onclick: () => start({ id: 'quick', name: `${m} ${m === 1 ? 'Minute' : 'Minuten'}`, theme: quickPrefs.theme, views: [...quickPrefs.views], sound: true, vibrate: true, createdAt: 0, phases: [{ id: 'p1', name: symbolName(quickPrefs.symbol) || 'Zeit', seconds: m * 60, color: 0, symbol: quickPrefs.symbol }] }),
     }, `${m} Min`)));
   const quickBlock = h('section', { class: 'card-block', 'aria-label': 'Schnell starten' },
     h('h2', { class: 'sheet-section' }, 'Schnell starten'),
     h('div', { class: 'quick-opts' },
       h('div', { class: 'quick-opt' }, h('span', { class: 'quick-label' }, 'Anzeige'), quickViews),
-      h('label', { class: 'quick-opt quick-theme', for: 'tm-quick-theme' }, h('span', { class: 'quick-label' }, 'Theme'), quickTheme)),
+      h('label', { class: 'quick-opt quick-theme', for: 'tm-quick-theme' }, h('span', { class: 'quick-label' }, 'Theme'), quickTheme),
+      h('label', { class: 'quick-opt quick-theme', for: 'tm-quick-symbol' }, h('span', { class: 'quick-label' }, 'Arbeitssymbol'), quickSymbol)),
     quick);
 
   app.append(
@@ -157,8 +162,8 @@ const toDraft = (t) => ({
   vibrate: t ? t.vibrate : true,
   createdAt: t ? t.createdAt : Date.now(),
   phases: t
-    ? t.phases.map((p) => ({ id: p.id, name: p.name, min: Math.floor(p.seconds / 60), sec: p.seconds % 60, color: p.color }))
-    : [{ id: 'p1', name: 'Arbeitsphase', min: 10, sec: 0, color: 0 }],
+    ? t.phases.map((p) => ({ id: p.id, name: p.name, min: Math.floor(p.seconds / 60), sec: p.seconds % 60, color: p.color, symbol: p.symbol, symbolSet: true }))
+    : [{ id: 'p1', name: 'Arbeitsphase', min: 10, sec: 0, color: 0, symbol: '' }],
 });
 
 const secondsOfRow = (p) => Math.round((Number(p.min) || 0) * 60 + (Number(p.sec) || 0));
@@ -213,11 +218,28 @@ export function openTimerEditor(timer, { onChanged = null } = {}) {
     [d.phases[i], d.phases[j]] = [d.phases[j], d.phases[i]];
     drawPhases();
   };
+  const pickSymbol = (p, i, onPicked) => {
+    const sp = openSheet({ title: 'Arbeitssymbol', subtitle: p.name.trim() || `Phase ${i + 1}`, size: 'small' });
+    const pick = (key) => { p.symbol = key; p.symbolSet = true; onPicked(); sp.close(); };
+    sp.body.append(h('div', { class: 'symbol-grid', role: 'group', 'aria-label': 'Arbeitssymbol' },
+      SYMBOLS.map((s) => h('button', { class: 'symbol-pick', type: 'button', 'data-symbol': s.key, 'aria-pressed': String(p.symbol === s.key), onclick: () => pick(s.key) }, workSymbol(s.key, 44), h('span', {}, s.name)))),
+    h('button', { class: 'btn block', type: 'button', id: 'symbol-none', onclick: () => pick('') }, 'Ohne Symbol'));
+  };
   const drawPhases = () => {
     clear(phaseBox);
     const palette = themeOf(d.theme).palette;
     d.phases.forEach((p, i) => {
-      const nameInput = h('input', { type: 'text', class: 'ph-name', maxLength: 30, value: p.name, placeholder: `Phase ${i + 1}`, 'aria-label': `Name der Phase ${i + 1}`, autocomplete: 'off', oninput: () => { p.name = nameInput.value; } });
+      const nameInput = h('input', { type: 'text', class: 'ph-name', maxLength: 30, value: p.name, placeholder: `Phase ${i + 1}`, 'aria-label': `Name der Phase ${i + 1}`, autocomplete: 'off', oninput: () => {
+        p.name = nameInput.value;
+        if (!p.symbolSet) { p.symbol = guessSymbol(p.name); drawSymbol(); } // Vorschlag, bis man selbst wählt
+      } });
+      const symbolBtn = h('button', { class: 'ph-symbol', type: 'button', onclick: () => pickSymbol(p, i, drawSymbol) });
+      const drawSymbol = () => {
+        symbolBtn.replaceChildren(workSymbol(p.symbol, 24) || icon('plus', 18), h('span', {}, symbolName(p.symbol) || 'Arbeitssymbol'));
+        symbolBtn.classList.toggle('none', !p.symbol);
+        symbolBtn.setAttribute('aria-label', `Arbeitssymbol der Phase ${i + 1}: ${symbolName(p.symbol) || 'keines'}`);
+      };
+      drawSymbol();
       const minInput = h('input', { type: 'number', class: 'ph-min', inputMode: 'numeric', min: 0, max: Math.floor(MAX_PHASE_SECONDS / 60), step: 1, value: String(p.min), 'aria-label': `Minuten der Phase ${i + 1}`, oninput: () => { p.min = minInput.value === '' ? 0 : Number(minInput.value); updateTotal(); } });
       const secInput = h('input', { type: 'number', class: 'ph-sec', inputMode: 'numeric', min: 0, max: 59, step: 5, value: String(p.sec), 'aria-label': `Sekunden der Phase ${i + 1}`, oninput: () => { p.sec = secInput.value === '' ? 0 : Number(secInput.value); updateTotal(); } });
       const colorBtn = h('button', {
@@ -229,7 +251,8 @@ export function openTimerEditor(timer, { onChanged = null } = {}) {
         colorBtn,
         h('div', { class: 'ph-fields' },
           nameInput,
-          h('div', { class: 'ph-time' }, minInput, h('span', {}, 'Min'), secInput, h('span', {}, 'Sek'))),
+          h('div', { class: 'ph-time' }, minInput, h('span', {}, 'Min'), secInput, h('span', {}, 'Sek')),
+          symbolBtn),
         h('div', { class: 'ph-actions' },
           h('button', { class: 'icon-btn small ph-up', type: 'button', 'aria-label': `Phase ${i + 1} nach oben`, disabled: i === 0, onclick: () => move(i, -1) }, icon('chevron', 18)),
           h('button', { class: 'icon-btn small ph-down', type: 'button', 'aria-label': `Phase ${i + 1} nach unten`, disabled: i === d.phases.length - 1, onclick: () => move(i, 1) }, icon('chevron', 18)),
@@ -246,7 +269,7 @@ export function openTimerEditor(timer, { onChanged = null } = {}) {
       if (d.phases.length >= MAX_PHASES) { toast(`Mehr als ${MAX_PHASES} Phasen sind nicht möglich.`); return; }
       const used = d.phases.map((p) => p.color);
       const next = [...Array(PHASE_COLORS).keys()].find((c) => !used.includes(c)) ?? d.phases.length % PHASE_COLORS;
-      d.phases.push({ id: `p${Date.now().toString(36)}${d.phases.length}`, name: '', min: 5, sec: 0, color: next });
+      d.phases.push({ id: `p${Date.now().toString(36)}${d.phases.length}`, name: '', min: 5, sec: 0, color: next, symbol: '' });
       drawPhases();
       const last = phaseBox.lastElementChild;
       if (last) last.querySelector('.ph-name').focus();
@@ -263,7 +286,7 @@ export function openTimerEditor(timer, { onChanged = null } = {}) {
     h('section', { class: 'editor-block' }, h('h3', { class: 'sheet-section' }, 'Theme'), themeBox),
     h('section', { class: 'editor-block' }, h('h3', { class: 'sheet-section' }, 'Anzeige'), h('p', { class: 'hint' }, 'Du kannst mehrere Anzeigen zusammen nutzen.'), viewBox),
     h('section', { class: 'editor-block' }, h('h3', { class: 'sheet-section' }, 'Phasen'),
-      h('p', { class: 'hint' }, 'Die Phasen laufen nacheinander. Name, Dauer und Farbe legst du selbst fest.'), phaseBox, totalEl, addPhase),
+      h('p', { class: 'hint' }, 'Die Phasen laufen nacheinander. Name, Dauer, Farbe und Arbeitssymbol legst du selbst fest. Das Symbol steht groß auf dem Timer.'), phaseBox, totalEl, addPhase),
     h('section', { class: 'editor-block' }, h('h3', { class: 'sheet-section' }, 'Hinweise'),
       switchRow(soundBox, 'Ton', 'Kurzer Klang beim Wechsel und am Ende'),
       switchRow(vibBox, 'Vibration', 'Nur auf Geräten, die das erlauben')),
@@ -271,7 +294,7 @@ export function openTimerEditor(timer, { onChanged = null } = {}) {
   drawThemes(); drawViews(); drawPhases();
 
   const collect = () => {
-    const phases = d.phases.map((p, i) => ({ id: p.id || `p${i + 1}`, name: p.name.trim(), seconds: secondsOfRow(p), color: p.color }));
+    const phases = d.phases.map((p, i) => ({ id: p.id || `p${i + 1}`, name: p.name.trim(), seconds: secondsOfRow(p), color: p.color, symbol: p.symbol }));
     if (phases.some((p) => p.seconds < 1)) return { error: 'Jede Phase braucht mindestens 1 Sekunde.' };
     if (phases.some((p) => p.seconds > MAX_PHASE_SECONDS)) return { error: `Eine Phase darf höchstens ${MAX_PHASE_SECONDS / 3600} Stunden dauern.` };
     const t = cleanTimer({ id: d.id, name: d.name.trim() || 'Timer', theme: d.theme, views: d.views, sound: d.sound, vibrate: d.vibrate, phases, createdAt: d.createdAt });

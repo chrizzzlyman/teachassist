@@ -15,6 +15,7 @@ import { isLockEnabled } from '../lock.js';
 import { listEvents, listTasks, eventsOn, nextEvent, taskBucket, sortTasks, plan } from '../plan.js';
 import { todayStr, relativeDay, deLongDate, holidayName } from '../dates.js';
 import { countNotes } from '../note-store.js';
+import { TILE_BY_KEY, getHiddenTiles } from '../tiles.js';
 import * as db from '../db.js';
 
 const BACKUP_REMINDER_DAYS = 14;
@@ -22,8 +23,8 @@ const HW_PREVIEW = 5; // so viele offene Hausaufgaben stehen direkt im Startmen�
 
 export async function renderStart(app, isCurrent = sameRoute()) {
   const here = location.hash;
-  const [classes, last, openHw, lzkSum, events, tasks, region, vaultSetUp, noteCount] = await Promise.all([
-    listClasses(), lastBackupAt(), listOpenHomework(), summaryByClass(), listEvents(), listTasks(), db.metaGet('cal:region', 'de'), db.get('vault', 'meta'), countNotes(),
+  const [classes, last, openHw, lzkSum, events, tasks, region, vaultSetUp, noteCount, hidden] = await Promise.all([
+    listClasses(), lastBackupAt(), listOpenHomework(), summaryByClass(), listEvents(), listTasks(), db.metaGet('cal:region', 'de'), db.get('vault', 'meta'), countNotes(), getHiddenTiles(),
   ]);
   if (!isCurrent()) return;
   const active = await pickActiveClass(classes);
@@ -59,6 +60,10 @@ export async function renderStart(app, isCurrent = sameRoute()) {
       dueNow.length > 5 ? h('a', { class: 'link', href: '#/aufgaben' }, `Alle ${dueNow.length} Aufgaben`) : null)
     : null;
 
+  // Ausgeblendete Kacheln fehlen nur hier, die Daten der Bereiche bleiben (Einstellungen → Anzeige)
+  const tile = (key, ...rest) => (hidden.has(key) ? null : buildTile(key, ...rest));
+  const menu = (label, tiles) => { const shown = tiles.filter(Boolean); return shown.length ? h('nav', { class: 'menu', 'aria-label': label }, shown) : null; };
+
   // ----- Klassenwahl
   const chooser = classes.length
     ? h('div', { class: 'class-chooser', role: 'group', 'aria-label': 'Klasse wählen' },
@@ -77,13 +82,14 @@ export async function renderStart(app, isCurrent = sameRoute()) {
     const hwOpen = openHw.filter((r) => r.cls.id === active.id).length;
     const sum = lzkSum.get(active.id);
     const go = () => setOrigin('start');
-    classMenu = h('nav', { class: 'menu', 'aria-label': `Bereiche der Klasse ${active.name}` },
-      tile('observe', base, 'observe', 'Kopfnoten beobachten', plural(active.studentCount, 'Kind', 'Kinder'), false, go),
-      tile('homework', `${base}/hausaufgaben`, 'book', 'Hausaufgaben', hwOpen ? `${hwOpen} offen` : 'Nichts offen', hwOpen > 0, go),
-      tile('handin', `${base}/abgabe`, 'clipboard', 'Abgabelisten',
+    classMenu = menu(`Bereiche der Klasse ${active.name}`, [
+      tile('observe', base, plural(active.studentCount, 'Kind', 'Kinder'), false, go),
+      tile('homework', `${base}/hausaufgaben`, hwOpen ? `${hwOpen} offen` : 'Nichts offen', hwOpen > 0, go),
+      tile('handin', `${base}/abgabe`,
         !sum ? 'Noch keine Liste' : sum.incomplete ? `${sum.incomplete} unvollständig` : `${plural(sum.lists, 'Liste', 'Listen')}, alle vollständig`, !!(sum && sum.incomplete > 0), go),
-      tile('grades', `${base}/noten`, 'grades', 'Noten', vaultSetUp ? 'Mit Passwort geschützt' : 'Noch nicht eingerichtet', false, go),
-      tile('groups', `${base}/gruppen`, 'groups', 'Gruppen', 'Ausgeglichen einteilen', false, go));
+      tile('grades', `${base}/noten`, vaultSetUp ? 'Mit Passwort geschützt' : 'Noch nicht eingerichtet', false, go),
+      tile('groups', `${base}/gruppen`, 'Ausgeglichen einteilen', false, go),
+    ]);
   }
 
   // ----- Kalender und Aufgaben (ohne Klasse)
@@ -92,14 +98,15 @@ export async function renderStart(app, isCurrent = sameRoute()) {
     ? `${next.date === today ? (next.allDay ? 'Heute' : `Heute ${next.start}`) : `${relativeDay(next.date, today)}${next.allDay ? '' : ` ${next.start}`}`} · ${next.ev.title}`
     : 'Keine Termine in Sicht';
   const overdue = open.filter((t) => taskBucket(t, today) === 'overdue').length;
-  const planMenu = h('nav', { class: 'menu', 'aria-label': 'Planung und Einstellungen' },
-    tile('calendar', '#/kalender', 'calendar', 'Kalender', nextText, !!(next && next.date === today)),
-    tile('tasks', '#/aufgaben', 'tasks', 'Aufgaben',
+  const planMenu = menu('Planung und Einstellungen', [
+    tile('calendar', '#/kalender', nextText, !!(next && next.date === today)),
+    tile('tasks', '#/aufgaben',
       !open.length ? 'Nichts offen' : overdue ? `${open.length} offen, ${overdue} überfällig` : `${open.length} offen`, overdue > 0),
-    tile('notes', '#/notizen', 'notes', 'Notizen', noteCount ? plural(noteCount, 'Notiz', 'Notizen') : 'Schreiben mit Stift', false),
-    tile('timer', '#/timer', 'timer', 'Timer', 'Phasen, Themes, Sanduhr', false),
-    tile('qr', '#/qr', 'qr', 'QR-Code', 'Link zum Einscannen', false),
-    tile('settings', '#/einstellungen', 'settings', 'Einstellungen', stale ? 'Sicherung ist fällig' : 'Sicherung, Code, Noten, Anzeige', stale));
+    tile('notes', '#/notizen', noteCount ? plural(noteCount, 'Notiz', 'Notizen') : 'Schreiben mit Stift', false),
+    tile('timer', '#/timer', 'Phasen, Themes, Sanduhr', false),
+    tile('qr', '#/qr', 'Link zum Einscannen', false),
+    tile('settings', '#/einstellungen', stale ? 'Sicherung ist fällig' : 'Sicherung, Code, Noten, Anzeige', stale),
+  ]);
 
   app.append(
     h('header', { class: 'topbar' },
@@ -118,11 +125,11 @@ export async function renderStart(app, isCurrent = sameRoute()) {
             h('button', { class: 'btn small', type: 'button', onclick: () => openBackupSheet({ onChanged: rerender }) }, 'Jetzt sichern'))
         : null,
       todayCard,
-      chooser,
+      classMenu ? chooser : null, // ohne Klassen-Kacheln gibt es hier nichts zu wählen (Klassen: Einstellungen)
       classMenu,
       planMenu,
-      classes.length
-        ? homeworkOverview(openHw, { onChanged: rerender, limit: HW_PREVIEW, moreHref: '#/hausaufgaben', emptyText: 'Keine offenen Hausaufgaben.' })
+      classes.length // Kachel ausgeblendet: Die Karte erscheint nur noch, wenn wirklich etwas offen ist
+        ? homeworkOverview(openHw, { onChanged: rerender, limit: HW_PREVIEW, moreHref: '#/hausaufgaben', emptyText: hidden.has('homework') ? null : 'Keine offenen Hausaufgaben.' })
         : emptyState(),
     ),
   );
@@ -136,10 +143,9 @@ export async function renderStart(app, isCurrent = sameRoute()) {
 let planHandler = null;
 
 /** Eine große Kachel. attention: der Status ist wichtig (z. B. es ist etwas offen). */
-const AREA_OF = { observe: 'kopfnoten', homework: 'hausaufgaben', handin: 'abgabe', grades: 'noten', groups: 'gruppen', calendar: 'kalender', tasks: 'aufgaben', notes: 'notizen', timer: 'timer', qr: 'qr', settings: 'einstellungen' };
-
-function tile(kind, href, iconName, title, status, attention = false, onGo = null) {
-  return h('a', { class: `menu-tile ${kind} a-${AREA_OF[kind]}`, href, onclick: onGo ? () => onGo() : null },
+function buildTile(kind, href, status, attention = false, onGo = null) {
+  const { title, icon: iconName, area } = TILE_BY_KEY[kind];
+  return h('a', { class: `menu-tile ${kind} a-${area}`, href, onclick: onGo ? () => onGo() : null },
     h('span', { class: 'menu-ico', 'aria-hidden': 'true' }, icon(iconName, 30)),
     h('span', { class: 'menu-text' },
       h('span', { class: 'menu-title' }, title),

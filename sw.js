@@ -2,7 +2,7 @@
 // Strategie: erst Netzwerk (damit Updates sofort ankommen), bei Funkloch oder Timeout der gespeicherte Stand.
 // Beim Hinzufügen neuer Dateien zur App bitte auch ASSETS ergänzen und CACHE hochzählen.
 
-const CACHE = 'teachassist-v24';
+const CACHE = 'teachassist-v26';
 const TIMEOUT_MS = 3000;
 const ASSETS = [
   './',
@@ -52,6 +52,11 @@ const ASSETS = [
   'js/groups.js',
   'js/group-store.js',
   'js/timer.js',
+  'js/scheme-boot.js',
+  'js/scheme.js',
+  'js/tiles.js',
+  'js/views/tiles.js',
+  'js/views/work-symbols.js',
   'js/notes.js',
   'js/note-render.js',
   'js/note-store.js',

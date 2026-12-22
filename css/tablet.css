@@ -26,6 +26,7 @@
   /* Eine Kachel übrig: Die letzten vier stehen zu zweit in zwei Reihen */
   .menu-tile:nth-last-child(4):nth-child(3n + 1),
   .menu-tile:nth-last-child(4):nth-child(3n + 1) ~ .menu-tile { grid-column: span 3; }
+  .menu-tile:only-child { grid-column: 1 / -1; min-height: 110px; }
 }
 
 @media (min-width: 720px) {

@@ -107,6 +107,20 @@ final class AndroidBridge {
         activity.runOnUiThread(() -> activity.applySecure(on));
     }
 
+    /** Farbschema: "light", "dark" oder "auto" (wie das Gerät). Färbt Status- und Navigationsleiste mit und gilt ab dem nächsten Start von Anfang an. */
+    @JavascriptInterface
+    public void setColorScheme(String scheme) {
+        if (!"light".equals(scheme) && !"dark".equals(scheme) && !"auto".equals(scheme)) return;
+        WidgetStore.setScheme(app, scheme);
+        activity.runOnUiThread(activity::applyScheme);
+    }
+
+    /** Ist das Gerät selbst auf dunkel gestellt? (Unabhängig davon, was in der App gewählt ist.) */
+    @JavascriptInterface
+    public boolean isDeviceDark() {
+        return MainActivity.deviceDark(app);
+    }
+
     /** Hält den Bildschirm an, solange die App offen ist (kein Abdunkeln, keine Gerätesperre). Die Web-Seite gibt ihn nach einer Weile ohne Berührung wieder frei. */
     @JavascriptInterface
     public void setKeepScreenOn(boolean on) {

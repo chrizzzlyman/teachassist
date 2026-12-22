@@ -3,9 +3,10 @@
 
 import { h, svg } from '../util.js';
 import { decoration } from './timer-scenes.js';
+import { workSymbol } from './work-symbols.js';
 import { icon, openSheet } from '../ui.js';
 import {
-  themeOf, newRun, elapsedMs, isPaused, pauseRun, resumeRun, skipPhase, previousPhase, extendPhase, restartRun, phaseAt, clock, durationText,
+  themeOf, symbolName, guessSymbol, newRun, elapsedMs, isPaused, pauseRun, resumeRun, skipPhase, previousPhase, extendPhase, restartRun, phaseAt, clock, durationText,
 } from '../timer.js';
 
 const clockRef = { now: () => Date.now() };
@@ -158,6 +159,8 @@ export function openTimerStage(timer, { onClose = null } = {}) {
   const circle = views.includes('circle') ? buildCircle(run.durations, timer.phases.map((_, i) => colorVar(i))) : null;
   const glass = views.includes('hourglass') ? buildHourglass() : null;
   const phaseName = h('div', { class: 'ts-phase-name', id: 'ts-phase-name' });
+  const symbolEl = h('div', { class: 'ts-symbol', id: 'ts-symbol' });
+  let shownSymbol = '';
   const phaseNo = h('div', { class: 'ts-phase-no', id: 'ts-phase-no' });
   const big = h('div', { class: 'ts-big', id: 'ts-big', role: 'timer', 'aria-live': 'off' });
   const small = h('div', { class: 'ts-small', id: 'ts-small' });
@@ -176,6 +179,7 @@ export function openTimerStage(timer, { onClose = null } = {}) {
     run.durations.forEach((d, i) => {
       const li = h('li', { class: 'ts-chip', 'data-phase': String(i) },
         h('span', { class: 'ts-dot', style: { background: colorVar(i) }, 'aria-hidden': 'true' }),
+        workSymbol(timer.phases[i] && timer.phases[i].symbol, 18),
         h('span', { class: 'ts-chip-name' }, timer.phases[i] ? timer.phases[i].name : `Phase ${i + 1}`),
         h('span', { class: 'ts-chip-time' }, durationText(d)));
       chipEls.push(li);
@@ -193,8 +197,9 @@ export function openTimerStage(timer, { onClose = null } = {}) {
   const restartBtn = mk('ts-restart', 'Neu starten', 'undo', () => { run = restartRun(run, clockRef.now()); lastIndex = 0; announcedEnd = false; sh.el.classList.remove('is-done'); drawChips(); tick(true); });
   sh.setActions(restartBtn, prevBtn, pauseBtn, nextBtn, plusBtn);
 
+  if (timer.phases.some((p) => p.symbol)) sh.el.classList.add('has-symbols');
   sh.body.append(h('div', { class: 'ts-main' },
-    h('div', { class: 'ts-top' }, phaseNo, phaseName),
+    h('div', { class: 'ts-top' }, symbolEl, h('div', { class: 'ts-top-text' }, phaseNo, phaseName)),
     visual, status,
     chips));
 
@@ -206,12 +211,26 @@ export function openTimerStage(timer, { onClose = null } = {}) {
     tick(true);
   }
 
+  /** Das Arbeitssymbol der Phase. Heißt die Phase anders („Aufgabe 3“), steht die Arbeitsform darunter. */
+  function drawSymbol(phase) {
+    const key = (phase && phase.symbol) || '';
+    const id = key && `${key}|${phase.name}`;
+    if (id === shownSymbol) return;
+    shownSymbol = id;
+    const pic = workSymbol(key, 96);
+    const label = symbolName(key);
+    const same = key && guessSymbol(phase.name) === key;
+    symbolEl.replaceChildren(...(pic ? [pic, ...(same ? [] : [h('span', { class: 'ts-symbol-name' }, label)])] : []));
+    symbolEl.hidden = !pic;
+  }
+
   function tick(force = false) {
     const now = clockRef.now();
     const elapsed = elapsedMs(run, now) / 1000;
     const at = phaseAt(run.durations, elapsed);
     const multi = run.durations.length > 1;
     phaseName.textContent = at.done ? 'Zeit ist um' : (timer.phases[at.index] ? timer.phases[at.index].name : `Phase ${at.index + 1}`);
+    drawSymbol(at.done ? null : timer.phases[at.index]);
     phaseNo.textContent = [multi && !at.done ? `Phase ${at.index + 1} von ${run.durations.length}` : '', isPaused(run) && !at.done ? 'pausiert' : ''].filter(Boolean).join(' · ');
     big.textContent = clock(at.done ? 0 : at.left);
     small.textContent = multi && !at.done ? `Gesamt noch ${clock(at.leftTotal)}` : '';

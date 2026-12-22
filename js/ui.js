@@ -67,6 +67,14 @@ const ICONS = {
   finger: ['M9 12V5.500a1.500 1.500 0 013 0V11', 'M12 10.500a1.500 1.500 0 013 0V12', 'M15 11.500a1.500 1.500 0 013 0V15c0 4-2 6-5.500 6-3 0-4.200-1.500-5.500-4l-1.700-3.200c-.7-1.500 1.200-2.500 2.200-1.200L9 14.500'],
   copy: ['M8 8h12v12H8z', 'M16 8V4H4v12h4'],
   info: ['M12 4a8 8 0 100 16 8 8 0 000-16z', 'M12 11v5', 'M12 8v.01'],
+  mail: ['M3 6h18v12H3z', 'M3 7l9 7 9-7'],
+  sign: ['M3 17c3-8 5-11 6.500-11 2 0-1.500 8 .5 8 1.500 0 2-3 3.500-3s.5 3 2 3c1.200 0 2-1 3-2', 'M4 21h16'],
+  euro: ['M12 3a9 9 0 100 18 9 9 0 000-18z', 'M15.500 8.800a4.200 4.200 0 100 6.400', 'M7 10.800h5.500', 'M7 13.200h5'],
+  doccheck: ['M6 3h9l4 4v14H6z', 'M9 14l2 2 4-4'],
+  box: ['M4 8l8-4 8 4v9l-8 4-8-4z', 'M4 8l8 4 8-4', 'M12 12v9'],
+  sun: ['M12 8a4 4 0 100 8 4 4 0 000-8z', 'M12 2.500v2', 'M12 19.500v2', 'M2.500 12h2', 'M19.500 12h2', 'M5.300 5.300l1.400 1.400', 'M17.300 17.300l1.400 1.400', 'M5.300 18.700l1.400-1.400', 'M17.300 6.700l1.400-1.400'],
+  moon: ['M20 14.500A8.500 8.500 0 019.500 4 8.500 8.500 0 1020 14.500z'],
+  tiles: ['M4 4h7v7H4z', 'M13 4h7v7h-7z', 'M4 13h7v7H4z', 'M13 13h7v7h-7z'],
   palette: ['M12 4a8 8 0 100 16c1.5 0 2-1 1.5-2-.6-1.2.2-2.5 1.6-2.5H17a3 3 0 003-3c0-4-3.6-8.5-8-8.5z'],
 };
 
@@ -75,11 +83,18 @@ export function setArea(name) {
   const root = document.documentElement;
   if (!name || name === 'start') root.removeAttribute('data-area');
   else if (root.getAttribute('data-area') !== name) root.setAttribute('data-area', name);
-  try { // Adressleiste und Statusleiste des Browsers nehmen die Fläche des Bereichs an
-    const tint = getComputedStyle(root).getPropertyValue('--area-tint').trim();
+  paintBrowserBar();
+}
+
+/** Adressleiste und Statusleiste des Browsers nehmen die Fläche des Bereichs an. */
+function paintBrowserBar() {
+  try {
+    const tint = getComputedStyle(document.documentElement).getPropertyValue('--area-tint').trim();
     if (tint) for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.setAttribute('content', tint);
   } catch { /* nicht wichtig */ }
 }
+
+window.addEventListener('schemechange', paintBrowserBar); // hell oder dunkel umgeschaltet
 
 /** Der Schriftzug von TeachAssist: „Teach“ in der Textfarbe, „Assist“ in Mint wie im Logo. Für Vorlesegeräte bleibt es ein Wort. */
 export function wordmark() {

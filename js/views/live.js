@@ -321,7 +321,7 @@ export function renderLive(app) {
       h('button', { class: 'menu-item', type: 'button', onclick }, icon(iconName, 22), h('span', { class: 'menu-text' }, h('span', { class: 'menu-label' }, label), h('span', { class: 'menu-sub' }, sub)));
     sh.body.append(
       h('div', { class: 'menu-list' },
-        item('clipboard', 'Abgabelisten', 'Wer hat die Lernzielkontrolle abgegeben?', () => { sh.close(); location.hash = `#/c/${cls.id}/abgabe`; }),
+        item('clipboard', 'Abgabelisten', 'Wer hat abgegeben, bezahlt oder unterschrieben?', () => { sh.close(); location.hash = `#/c/${cls.id}/abgabe`; }),
         hw ? item('book', 'Hausaufgaben aller Klassen', 'Alle offenen, die älteste zuerst', () => { sh.close(); location.hash = '#/hausaufgaben'; }) : null,
         hw ? null : item('chart', 'Auswertung ansehen', 'Zähler je Kind und Schwerpunkt, dazu die Hausaufgaben', () => { sh.close(); location.hash = `#/c/${cls.id}/auswertung`; }),
         hw ? null : item('download', 'Dokumentation als PDF', 'Klassenübersicht oder Bericht pro Kind', () => { sh.close(); openExportSheet(); }),

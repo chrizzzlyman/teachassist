@@ -6,10 +6,15 @@ import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -76,6 +81,18 @@ public class MainActivity extends ComponentActivity {
         }
     }
 
+    /** Eine feste Wahl (hell oder dunkel) gilt für alle Ressourcen dieser Activity, bevor das erste Bild erscheint. */
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        String scheme = WidgetStore.scheme(base);
+        if ("auto".equals(scheme)) return;
+        Configuration c = new Configuration();
+        c.fontScale = 0; // 0 = Schriftgröße des Geräts beibehalten
+        c.uiMode = "dark".equals(scheme) ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO;
+        applyOverrideConfiguration(c);
+    }
+
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -97,6 +114,7 @@ public class MainActivity extends ComponentActivity {
 
         webView = new WebView(this);
         setContentView(webView);
+        applyScheme();
 
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
@@ -332,6 +350,51 @@ public class MainActivity extends ComponentActivity {
     private void notifyNotificationPermission(String state) {
         if (webView == null) return;
         webView.evaluateJavascript("window.__kopfNotifPerm && window.__kopfNotifPerm(" + JSONObject.quote(state) + ")", null);
+    }
+
+    static boolean deviceDark(Context app) {
+        int night = app.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return night == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    /** Status- und Navigationsleiste sowie der Hintergrund folgen der Wahl in der App, bei "auto" dem Gerät. */
+    @SuppressWarnings("deprecation")
+    void applyScheme() {
+        String scheme = WidgetStore.scheme(this);
+        boolean dark = "dark".equals(scheme) || ("auto".equals(scheme) && deviceDark(getApplicationContext()));
+
+        Configuration c = new Configuration(getApplicationContext().getResources().getConfiguration());
+        c.uiMode = (c.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
+                | (dark ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO);
+        Context colors = getApplicationContext().createConfigurationContext(c);
+        int surface = colors.getColor(R.color.app_surface);
+        int background = colors.getColor(R.color.app_background);
+
+        Window w = getWindow();
+        w.setStatusBarColor(surface);
+        w.setNavigationBarColor(background);
+        w.setBackgroundDrawable(new ColorDrawable(background));
+        if (webView != null) webView.setBackgroundColor(background);
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController bars = w.getInsetsController();
+            int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            if (bars != null) bars.setSystemBarsAppearance(dark ? 0 : light, light);
+        } else {
+            View decor = w.getDecorView();
+            int light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= 26) light |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            else w.setNavigationBarColor(0xFF000000); // Android 7 zeichnet dort immer weiße Symbole
+            int flags = decor.getSystemUiVisibility();
+            decor.setSystemUiVisibility(dark ? flags & ~light : flags | light);
+        }
+    }
+
+    /** Das Gerät hat zwischen hell und dunkel gewechselt: Hülle und Web-App ziehen nach. */
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        applyScheme();
+        if (webView != null) webView.evaluateJavascript("window.__kopfDeviceScheme && window.__kopfDeviceScheme()", null);
     }
 
     void applyKeepScreenOn(boolean on) {

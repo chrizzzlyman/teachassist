@@ -15,6 +15,31 @@ export const VIEWS = [
 ];
 const VIEW_KEYS = new Set(VIEWS.map((v) => v.key));
 
+/** Arbeitssymbole: zeigen den Kindern groß, wie gerade gearbeitet wird. hint: Wortanfänge im Phasennamen, die dazu passen. */
+export const SYMBOLS = [
+  { key: 'stille', name: 'Stille', hint: ['still', 'leise', 'ruhe'] },
+  { key: 'fluestern', name: 'Flüstern', hint: ['flüster'] },
+  { key: 'einzel', name: 'Einzelarbeit', hint: ['einzel', 'allein'] },
+  { key: 'partner', name: 'Partnerarbeit', hint: ['partner', 'zu zweit', 'tandem'] },
+  { key: 'gruppe', name: 'Gruppenarbeit', hint: ['gruppe', 'team'] },
+  { key: 'plenum', name: 'Gemeinsam', hint: ['gemeinsam', 'plenum', 'besprech', 'austausch'] },
+  { key: 'lesen', name: 'Lesen', hint: ['lese'] },
+  { key: 'schreiben', name: 'Schreiben', hint: ['schreib'] },
+  { key: 'zuhoeren', name: 'Zuhören', hint: ['zuhör', 'hör'] },
+  { key: 'aufraeumen', name: 'Aufräumen', hint: ['aufräum'] },
+];
+const SYMBOL_KEYS = new Set(SYMBOLS.map((s) => s.key));
+export const symbolName = (key) => (SYMBOLS.find((s) => s.key === key) || { name: '' }).name;
+
+/** Schlägt aus dem Namen einer Phase ein Symbol vor („Partner“ → Partnerarbeit). Nichts Passendes: ''. */
+export function guessSymbol(name) {
+  const words = ` ${String(name || '').toLowerCase()}`;
+  const hit = SYMBOLS.find((s) => s.hint.some((x) => words.includes(` ${x}`)));
+  return hit ? hit.key : '';
+}
+/** Symbol einer Phase: gewählt ('' = bewusst keines) oder, bei Timern aus Versionen bis 2.5, aus dem Namen. */
+const symbolOf = (p, name) => (SYMBOL_KEYS.has(p.symbol) ? p.symbol : p.symbol === '' ? '' : guessSymbol(name));
+
 /**
  * Themes. mode: ob die Fläche hell oder dunkel ist (bestimmt die Schrift). Das Theme "classic" folgt den Farben der App.
  * palette: acht Farben für die Phasen. deco: welche Verzierung die Fläche trägt.
@@ -59,7 +84,8 @@ export function cleanTimer(raw) {
     let pid = idText(p.id) || `p${i + 1}`;
     while (seen.has(pid)) pid += 'x';
     seen.add(pid);
-    return { id: pid, name: text(p.name, 30) || `Phase ${i + 1}`, seconds, color: Number.isInteger(p.color) && p.color >= 0 && p.color < PHASE_COLORS ? p.color : i % PHASE_COLORS };
+    const name = text(p.name, 30) || `Phase ${i + 1}`;
+    return { id: pid, name, seconds, symbol: symbolOf(p, name), color: Number.isInteger(p.color) && p.color >= 0 && p.color < PHASE_COLORS ? p.color : i % PHASE_COLORS };
   }).filter(Boolean);
   if (!phases.length) return null;
   const views = [...new Set((Array.isArray(raw.views) ? raw.views : []).filter((v) => VIEW_KEYS.has(v)))];
@@ -85,7 +111,7 @@ export function exampleTimers(uid, now = Date.now()) {
   let n = 0; // aufsteigende Zeit, damit die Beispiele in dieser Reihenfolge erscheinen
   const make = (name, theme, views, phases) => ({
     id: uid(), name, theme, views, sound: true, vibrate: true,
-    phases: phases.map(([pn, s, c], i) => ({ id: `p${i + 1}`, name: pn, seconds: s, color: c })),
+    phases: phases.map(([pn, s, c], i) => ({ id: `p${i + 1}`, name: pn, seconds: s, color: c, symbol: guessSymbol(pn) })),
     createdAt: now + (n++),
   });
   return [
