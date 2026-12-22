@@ -84,7 +84,7 @@ Die Kachel *Timer* ist ein Baustein für Zeitphasen im Unterricht. Oben starten 
 - **Phasen selbst anlegen und benennen:** Ein Timer besteht aus bis zu 12 Phasen mit eigenem Namen, Dauer (Minuten und Sekunden) und Farbe. Beispiel: 20 Minuten insgesamt, davon 5 Minuten *Stille*, dann 10 Minuten *Partner*, dann 5 Minuten *Gemeinsam*. Die Gesamtzeit steht im Editor.
 - **Anzeigen, auch kombinierbar:** *Sanduhr*, *Zifferntimer* (Restzeit der Phase und gesamt) und *Kreistimer* (bunte Scheibe, deren Phasenstücke nacheinander ablaufen). Du kannst eine, zwei oder alle drei zugleich einschalten, mindestens eine bleibt an.
 - **Themes:** *Klassisch* (folgt den App-Farben), *Weihnachten*, *Ostern*, *Frühling*, *Sommer*, *Herbst*, *Winter* und *Weltraum*, jeweils mit eigenen Farben und einer durchgehenden Landschaft (zum Beispiel Weihnachtsbaum mit Geschenken und verschneiter Hütte, Schneemann im Tannenwald, Osterhase auf der Wiese, Strand mit Palme und Sandburg, Herbstbäume mit Kürbissen und Igel, Rakete und Astronaut auf dem Mond) sowie ruhiger Bewegung im Hintergrund (Schnee, Schmetterlinge, Wolken, Blätter, Sterne …). Boden und Gegenstände werden gemeinsam für die jeweilige Bildschirmgröße gezeichnet: Alles steht auf dem Boden, Entferntes ist kleiner, und nichts wird abgeschnitten. Ist im Gerät „Bewegung reduzieren“ eingestellt, stehen die Bilder still.
-- **Bühne:** Der Timer läuft im Vollbild mit großem Phasennamen („Phase 2 von 3“) und Phasen-Chips. Knöpfe: Neustart, vorige und nächste Phase, Pause und Weiter sowie +1 Min. Ein kurzer Ton am Phasenwechsel, ein längerer am Ende und die Vibration sind je Timer ein- und ausschaltbar.
+- **Bühne:** Der Timer läuft im Vollbild mit großem Phasennamen („Phase 2 von 3“) und Phasen-Chips. Knöpfe: Neustart, vorige und nächste Phase, Pause und Weiter sowie +1 Min. Kommt Zeit dazu, springen Scheibe und Sanduhr ein Stück zurück und laufen passend zur neuen Gesamtzeit weiter. Ein kurzer Ton am Phasenwechsel, ein längerer am Ende und die Vibration sind je Timer ein- und ausschaltbar.
 - **Genauigkeit:** Die Zeit wird aus der Uhr berechnet statt mitgezählt und bleibt deshalb auch nach einer kurzen Verzögerung richtig. Solange der Timer offen ist, hält die App den Bildschirm an (Wake Lock bzw. Android-Flag). **Töne und Vibration gibt es nur, solange die App offen und der Bildschirm an ist.** Eine Erinnerung bei geschlossener App ist nicht Teil des Timers (dafür sind Kalender und Aufgaben da). Vibration ist im Browser auf iPhone und iPad nicht möglich.
 - Timer enthalten **keine Namen und keine Noten.** Sie stehen in der Sicherung.
 
@@ -107,8 +107,10 @@ Die Kachel *Notizen* öffnet die Übersicht mit Suche, Filter nach Art und Vorsc
 - **Text:** Größe, Farbe, fett, kursiv, unterstrichen, hinterlegt, Listen und Checklisten. Kästchen hakst du mit dem Werkzeug *Text* oder *Auswählen* durch Antippen ab.
 - **Bild:** fügt ein Foto oder Bild ein (verkleinert auf höchstens 1600 Pixel).
 - **Radierer:** ganze Striche oder genau. Text und Bilder löschst du über *Auswählen*.
-- **Auswählen:** antippen oder einkreisen, dann verschieben (auch auf eine andere Seite), vergrößern, umfärben, duplizieren, löschen.
+- **Auswählen:** Bilder, Texte und Formen ziehst du direkt an eine andere Stelle, auch auf eine andere Seite. Handschrift tippst du zuerst an oder kreist sie ein. An allen vier Ecken der Auswahl änderst du die Größe, mit dem Stift oder dem Finger, dazu gibt es Knöpfe für kleiner und größer. Außerdem: umfärben, duplizieren, löschen.
 - **Finger:** Sobald die App einen Stift erkennt, schreibt nur noch der Stift. Ein Finger verschiebt die Seite, zwei Finger zoomen, ein kurzer Tipp mit zwei Fingern macht rückgängig. Mit *Finger* schaltest du das Schreiben mit dem Finger wieder ein. Meldet der Stift eine gedrückte Taste, radiert er.
+- **Handballen:** Beim Schreiben wird die aufliegende Hand ignoriert. Direkt nach dem Schreiben reagiert die Seite deshalb kurz nicht auf den Finger, neben der letzten Schreibstelle bis zu zweieinhalb Sekunden.
+- **Einstellungen je Notiz:** Lange auf eine Notiz in der Übersicht tippen: Titel, Art, Klasse, Kind, anheften, vertraulich, duplizieren, PDF, löschen.
 - **Mehrere Seiten,** Papier liniert, kariert, gepunktet oder blanko, Export als PDF. Gespeichert wird von selbst.
 
 **Vertraulich:** Der Schalter (beim Anlegen oder über die drei Punkte) verschlüsselt die Notiz im selben Tresor wie die Noten. Sie öffnet sich nur mit dem **Notenpasswort**. Solange der Tresor zu ist, zeigt die Übersicht nur die Anzahl, keinen Titel. Ist eine vertrauliche Notiz geöffnet, sperrt sich der Tresor frühestens nach 10 Minuten ohne Eingabe. **Notizen ohne diesen Schalter sind nicht verschlüsselt.** Wer das Notenpasswort vergisst, verliert auch die vertraulichen Notizen. Eine exportierte PDF-Datei ist nie verschlüsselt. Alle Notizen sind in der Sicherung enthalten.
@@ -189,8 +191,8 @@ Neben der Web-App gibt es eine richtige Android-App. Sie zeigt dieselbe Oberflä
 
 Die Android-Dateien liegen im Ordner `android/`. Eine APK kann nur mit dem Android-Werkzeug gebaut werden. Das übernimmt **GitHub für dich**:
 
-1. Den gesamten Inhalt dieses Ordners (mit `android/` und `.github/`) ins Repository hochladen (siehe unten).
-2. Im Repository: **Actions → „Android-APK bauen“ → Run workflow.** Nach etwa 5 bis 10 Minuten ist der Lauf fertig.
+1. `TeachAssist.zip` ins Repository hochladen, **ohne sie zu entpacken** (siehe „Neue Version einspielen“). Der Bau startet dann von selbst.
+2. Im Repository den Reiter **Actions** öffnen. Nach etwa 5 bis 10 Minuten ist der Lauf fertig. (Von Hand starten: *Android-APK bauen → Run workflow*.)
 3. Im fertigen Lauf unten bei **Artifacts** die Datei **TeachAssist-APK** herunterladen. Darin liegt `TeachAssist-release.apk`.
 4. Die APK aufs Android-Gerät übertragen und öffnen. Android fragt, ob diese Quelle Apps installieren darf. Das erlaubst du einmal. Die APK enthält nur Programmcode, nie Namen von Kindern.
 5. Widget hinzufügen: Freie Stelle auf dem Startbildschirm lange drücken → *Widgets* → *TeachAssist*. Oder in der App unter *Erinnerungen* → *Widget zum Startbildschirm hinzufügen*.
@@ -204,10 +206,19 @@ Die Android-Dateien liegen im Ordner `android/`. Eine APK kann nur mit dem Andro
 - **Version hochzählen:** `versionCode` in `android/app/build.gradle` erhöhen, wenn du ein Update über eine installierte Version legen willst.
 - In Android Studio lässt sich der Ordner `android/` direkt öffnen und bauen.
 
+## Neue Version einspielen (eine einzige Datei)
+
+GitHub nimmt im Browser höchstens 100 Dateien auf einmal an, die App hat mehr. Deshalb wird nur die ZIP hochgeladen:
+
+1. Auf der Startseite des Repositorys **Add file → Upload files**, `TeachAssist.zip` hineinziehen (nicht entpacken), **Commit changes**.
+2. Der Ablauf „Android-APK bauen“ entpackt sie, ersetzt die Programmordner (`android`, `css`, `fonts`, `icons`, `js`, `licenses`, `vendor`), entfernt die ZIP wieder, aktualisiert die Web-App und baut die APK. Der Signaturschlüssel in `android/signing/` und eigene Dateien außerhalb dieser Ordner bleiben erhalten.
+
+**Einmalige Vorbereitung:** Im Repository muss die aktuelle `.github/workflows/android.yml` liegen. Im Repository den Ordner `.github` und darin `workflows` öffnen, dann **Add file → Upload files**, die Datei `android.yml` hineinziehen, **Commit changes**. Der Ablauf kann sich nicht selbst ändern. Enthält eine spätere ZIP eine andere Bauanleitung, steht im Lauf ein Hinweis.
+
 ## Auf GitHub veröffentlichen (GitHub Pages)
 
 1. Auf github.com ein neues Repository anlegen (z. B. `teachassist`). Der Code enthält keine Daten von Kindern, das Repository darf deshalb öffentlich sein. Mit einem kostenlosen Konto funktioniert GitHub Pages nur bei öffentlichen Repositories.
-2. Den **Inhalt** dieses Ordners hochladen, sodass `index.html` direkt im Hauptverzeichnis des Repositories liegt (über „Add file → Upload files“ oder mit `git`). Versteckte Ordner wie `.github` müssen mit hochgeladen werden, wenn du die Android-App bauen willst (am einfachsten mit `git`).
+2. Über **Add file → Create new file** die Datei `.github/workflows/android.yml` anlegen (Inhalt aus der gleichnamigen Datei einfügen), danach `TeachAssist.zip` hochladen (siehe oben). Nach dem Lauf liegt `index.html` direkt im Hauptverzeichnis.
 3. Im Repository: **Settings → Pages → Build and deployment → Source: „Deploy from a branch“**, Branch `main`, Ordner `/ (root)`, speichern.
 4. Nach ein bis zwei Minuten ist die App unter `https://DEIN-NAME.github.io/teachassist/` erreichbar.
 

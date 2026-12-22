@@ -1842,6 +1842,7 @@ input.toggle:disabled { opacity: 0.5; }
 /* ------------------------------------------------------------------ Notizen */
 .note-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
 .note-card { display: grid; gap: 2px; align-content: start; padding: 8px 8px 12px; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-s); text-decoration: none; color: var(--ink); transition: transform 0.12s var(--ease); }
+.note-card { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .note-card:active { transform: scale(0.98); }
 .note-thumb { position: relative; display: block; aspect-ratio: 1 / 1.1; margin-bottom: 6px; border-radius: 10px; overflow: hidden; background: #fff; box-shadow: inset 0 0 0 1px var(--line-soft); }
 .note-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }

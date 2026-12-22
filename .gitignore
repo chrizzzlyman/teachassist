@@ -1,0 +1,21 @@
+# Daten von Kindern gehören nie ins Repository
+Kopfnoten-Sicherung_*.json
+Lehrertasche-Sicherung_*.json
+TeachAssist-Sicherung_*.json
+Kopfnoten_*.pdf
+*.sicherung.json
+
+# Betriebssystem und Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Android-Build (die Web-Dateien werden beim Bauen aus dem Hauptordner kopiert)
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/www/
+android/local.properties
+*.apk
+*.aab

@@ -59,28 +59,29 @@ function wedge(deg1, deg2, r = 92) {
 const GLASS = 'M20 10 H100 C100 52 66 76 64 100 C66 124 100 148 100 190 H20 C20 148 54 124 56 100 C54 76 20 52 20 10 Z';
 
 function buildCircle(durations, colorVars) {
-  const total = durations.reduce((a, b) => a + b, 0);
   const el = svg('svg', { viewBox: '0 0 200 200', class: 'ts-circle', role: 'img', 'aria-label': 'Kreistimer' });
   el.append(svg('circle', { cx: 100, cy: 100, r: 96, class: 'ts-track' }));
   const paths = [];
-  let start = 0;
-  durations.forEach((d, i) => {
+  durations.forEach((_, i) => {
     const path = svg('path', { class: 'ts-wedge', style: `fill:${colorVars[i]}`, 'data-phase': String(i) });
-    paths.push({ path, from: (start / total) * 360, to: ((start + d) / total) * 360 });
+    paths.push(path);
     el.append(path);
-    start += d;
   });
   el.append(svg('circle', { cx: 100, cy: 100, r: 7, class: 'ts-pivot' }));
   return {
     el,
-    update(elapsed) {
+    /** now: die aktuellen Phasendauern. Nach „+1 Min“ ist die volle Scheibe die neue Gesamtzeit: Sie springt etwas zurück und läuft langsamer. */
+    update(elapsed, now) {
+      const total = now.reduce((x, y) => x + y, 0);
       const a = (Math.min(elapsed, total) / total) * 360;
-      paths.forEach((p, i) => {
-        const from = Math.max(p.from, a);
-        if (p.to - from < 0.05) p.path.setAttribute('d', '');
-        else p.path.setAttribute('d', wedge(from, p.to));
-        p.path.classList.toggle('now', a >= p.from - 1e-9 && a < p.to - 1e-9);
-        p.path.dataset.phase = String(i);
+      let start = 0;
+      paths.forEach((path, i) => {
+        const begin = (start / total) * 360;
+        start += now[i];
+        const end = (start / total) * 360;
+        const from = Math.max(begin, a);
+        path.setAttribute('d', end - from < 0.05 ? '' : wedge(from, end));
+        path.classList.toggle('now', a >= begin - 1e-9 && a < end - 1e-9);
       });
     },
   };
@@ -215,7 +216,7 @@ export function openTimerStage(timer, { onClose = null } = {}) {
     big.textContent = clock(at.done ? 0 : at.left);
     small.textContent = multi && !at.done ? `Gesamt noch ${clock(at.leftTotal)}` : '';
     big.setAttribute('aria-label', at.done ? 'Zeit ist um' : `Noch ${clock(at.left)}`);
-    if (circle) circle.update(elapsed);
+    if (circle) circle.update(elapsed, run.durations);
     if (glass) glass.update(at.total ? at.leftTotal / at.total : 0, colorVar(at.index), !isPaused(run) && !at.done);
     chipEls.forEach((li, i) => {
       li.classList.toggle('now', !at.done && i === at.index);

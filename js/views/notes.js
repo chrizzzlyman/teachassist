@@ -8,6 +8,7 @@ import { listNotes, saveNote } from '../note-store.js';
 import { KINDS, kindLabel, newPage, talkTemplate, cleanHead, typedText } from '../notes.js';
 import { thumbnail } from '../note-render.js';
 import { ensureVaultOpen } from './vault-sheet.js';
+import { openNoteActions } from './note-actions.js';
 
 const ui = { query: '', kind: '' };
 let lockHandler = null;
@@ -75,9 +76,9 @@ export async function renderNotes(app, isCurrent = sameRoute()) {
     }, k.label)));
     const q = ui.query.trim().toLocaleLowerCase('de');
     const shown = heads.filter((x) => (!ui.kind || x.kind === ui.kind) && (!q || `${x.title}\n${who(x)}\n${kindLabel(x.kind)}\n${x.text}`.toLocaleLowerCase('de').includes(q)));
-    list.replaceChildren(...shown.map((x) => h('a', { class: 'note-card', href: `#/notizen/${x.id}`, dataset: { id: x.id } },
+    list.replaceChildren(...shown.map((x) => h('a', { class: 'note-card', href: `#/notizen/${x.id}`, dataset: { id: x.id }, draggable: false, 'aria-haspopup': 'dialog' },
       h('span', { class: 'note-thumb' },
-        x.thumb ? h('img', { src: x.thumb, alt: '' }) : null,
+        x.thumb ? h('img', { src: x.thumb, alt: '', draggable: false }) : null,
         x.secret ? h('span', { class: 'note-badge', title: 'Vertraulich' }, icon('lock', 16), h('span', { class: 'sr-only' }, 'Vertraulich')) : null,
         x.pinned ? h('span', { class: 'note-badge left', title: 'Angeheftet' }, icon('star', 16), h('span', { class: 'sr-only' }, 'Angeheftet')) : null),
       h('span', { class: 'note-title' }, x.title || 'Ohne Titel'),
@@ -86,6 +87,7 @@ export async function renderNotes(app, isCurrent = sameRoute()) {
     if (!shown.length && heads.length) list.append(h('p', { class: 'hint note-none' }, 'Keine Notiz passt dazu.'));
   }
   draw();
+  longPress(list, (card) => { const x = heads.find((q) => q.id === card.dataset.id); if (x) openNoteActions(x, ppl, () => { if (location.hash === '#/notizen') renderNotes(app); }); });
 
   clear(app);
   app.append(
@@ -98,9 +100,41 @@ export async function renderNotes(app, isCurrent = sameRoute()) {
       locked ? h('button', { class: 'note-locked', type: 'button', id: 'nt-unlock', onclick: async () => { if (await ensureVaultOpen()) renderNotes(app); } },
         icon('lock', 22), h('span', {}, h('strong', {}, plural(locked, 'vertrauliche Notiz', 'vertrauliche Notizen')), h('span', { class: 'note-sub' }, 'Zum Anzeigen mit dem Notenpasswort entsperren')), icon('chevronRight', 20)) : null,
       heads.length ? [search, chips] : null,
+      heads.length ? h('p', { class: 'hint' }, 'Tippe lange auf eine Notiz, um sie umzubenennen, zuzuordnen, zu schützen oder zu löschen.') : null,
       heads.length || locked ? list : h('section', { class: 'empty' }, icon('notes', 36), h('h2', {}, 'Noch keine Notiz'),
         h('p', {}, 'Schreibe mit dem Stift, markiere, zeichne Pfeile und Formen oder tippe Text. Für Gespräche gibt es eine Vorlage.'),
         h('button', { class: 'btn primary', type: 'button', onclick: () => newNoteSheet(ppl) }, icon('plus', 18), 'Neue Notiz'))));
+}
+
+/** Langes Tippen (oder Rechtsklick) auf eine Karte. Der Tipp öffnet die Notiz dann nicht zusätzlich. */
+function longPress(list, onLong) {
+  let timer = null;
+  let from = null;
+  let fired = 0;
+  let held = false; // liegt der Finger nach dem langen Tippen noch auf?
+  const stop = () => { clearTimeout(timer); timer = null; };
+  const fire = (card) => {
+    stop();
+    if (Date.now() - fired < 1000) return;
+    fired = Date.now();
+    held = true;
+    try { navigator.vibrate(12); } catch { /* nicht überall */ }
+    onLong(card);
+  };
+  list.addEventListener('pointerdown', (e) => {
+    const card = e.target.closest('.note-card');
+    if (!card || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    from = [e.clientX, e.clientY];
+    held = false;
+    stop();
+    timer = setTimeout(() => fire(card), 550);
+  });
+  list.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 12) stop(); });
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave']) list.addEventListener(t, stop);
+  // Das Loslassen darf nicht als Tipp neben das Fenster gelten, sonst schließt es sich sofort wieder.
+  list.addEventListener('touchend', (e) => { if (held && e.cancelable) e.preventDefault(); held = false; }, { passive: false });
+  list.addEventListener('contextmenu', (e) => { const card = e.target.closest('.note-card'); if (card) { e.preventDefault(); fire(card); } });
+  list.addEventListener('click', (e) => { if (Date.now() - fired < 1000 || document.body.classList.contains('has-overlay')) e.preventDefault(); }, true);
 }
 
 function newNoteSheet(ppl) {

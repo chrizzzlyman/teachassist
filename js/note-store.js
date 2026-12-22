@@ -7,6 +7,7 @@
 
 import * as db from './db.js';
 import * as vault from './vault.js';
+import { uid } from './util.js';
 import { cleanHead, readPages, writePages, imagesOf } from './notes.js';
 
 const HEAD = 'nhead:';
@@ -110,6 +111,26 @@ export async function setSecret(id, on) {
   ];
   const move = (records) => db.batch([...records.map((put) => ({ store: to, put })), ...list.map((r) => ({ store: from, del: r.id }))]);
   if (on) { const sealed = vault.sealRecords(list, move); await enqueue(() => sealed); } else await enqueue(() => move(list));
+}
+
+/** Ändert nur Angaben einer Notiz (Titel, Art, Klasse, Kind, angeheftet). Das Änderungsdatum bleibt. */
+export async function updateHead(id, patch) {
+  const note = await loadNote(id);
+  if (!note) return;
+  await saveNote({ head: cleanHead({ ...note.head, ...patch }, id), pages: note.pages, secret: note.secret });
+}
+
+/** Legt eine Kopie an (mit eigenen Bildern, ebenso vertraulich wie das Original). Rückgabe: ID der Kopie. */
+export async function duplicateNote(id) {
+  const note = await loadNote(id);
+  if (!note) return '';
+  const copy = uid();
+  const names = new Map([...note.images.keys()].map((k) => [k, uid()]));
+  const pages = note.pages.map((p) => ({ ...p, els: p.els.map((e) => (e.t === 'img' && names.has(e.img) ? { ...e, img: names.get(e.img) } : e)) }));
+  const now = Date.now();
+  const head = cleanHead({ ...note.head, title: `${note.head.title || 'Ohne Titel'} (Kopie)`, pinned: false, createdAt: now, updatedAt: now }, copy);
+  await saveNote({ head, pages, secret: note.secret, images: new Map([...note.images].map(([k, v]) => [names.get(k), v])) });
+  return copy;
 }
 
 /** Löscht eine Notiz samt Bildern. */

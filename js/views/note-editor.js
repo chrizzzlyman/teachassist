@@ -2,9 +2,12 @@
 //
 // Zwei Zeichenflächen liegen übereinander: "base" zeigt den fertigen Stand, "live" den gerade entstehenden Strich, das Lasso
 // und die Auswahl. Beim Verschieben und Zoomen werden fertige Seitenbilder bewegt, danach wird einmal scharf nachgezeichnet.
-// Sobald ein Stift erkannt wird, zeichnet nur noch der Stift. Finger und Handballen verschieben dann die Seite.
+// Sobald ein Stift erkannt wird, zeichnet nur noch der Stift, Finger verschieben die Seite.
+// Der Handballen wird daran erkannt, dass der Stift gerade über dem Display schwebt oder eben noch schrieb, dass die
+// Auflagefläche groß ist, dass sie neben der letzten Schreibstelle liegt oder dass Android die Berührung abbricht.
+// Setzt der Stift auf, während noch etwas aufliegt, war es der Handballen: Die Seite springt dann an ihre alte Stelle zurück.
 
-import { h, clear, saveFile, safeFilename, uid } from '../util.js';
+import { h, clear, uid } from '../util.js';
 import { icon, openSheet, field, toast, confirmDialog, sameRoute, hasOverlay } from '../ui.js';
 import * as db from '../db.js';
 import * as vault from '../vault.js';
@@ -14,12 +17,17 @@ import {
   SHAPES, isLinear, isFillable, elId, newPage, typedText, imagesOf, transformEl, eraseInk, inLasso, recognizeShape, unionBounds, shapePath,
 } from '../notes.js';
 import { drawPage, drawEl, pageCanvas, thumbnail, bounds, textHeight, checkboxAt, hitEl, topElAt, fontOf, LINE } from '../note-render.js';
-import { loadLib } from '../pdf.js';
+import { exportNotePdf } from './note-actions.js';
 import { ensureVaultOpen } from './vault-sheet.js';
 import { people, personFields, secretRow, secureScreen } from './notes.js';
 
 const SAVE_MS = 800;
 const HOLD_MS = 550; // so lange am Strichende anhalten, dann wird eine Form daraus
+const PEN_GRACE = 700; // ms nach dem letzten Stiftsignal, in denen jede Berührung als Handballen gilt
+const PALM_NEAR = 340; // px um die letzte Schreibstelle, dort gilt das länger (PALM_NEAR_MS)
+const PALM_NEAR_MS = 2500;
+const PALM_SIZE = 56; // px: so groß ist keine Fingerkuppe
+const SLOP = 12; // px: erst ab diesem Weg verschiebt der Finger die Seite
 const IDLE_MIN = 10; // Minuten: eine offene vertrauliche Notiz sperrt sich nicht mitten im Gespräch
 const PREFS = 'notes:prefs';
 const DEFAULTS = {
@@ -107,7 +115,7 @@ function startEditor(app, note, prefs, isCurrent) {
   let saveTimer = null;
   let gone = false;
   let thumbOf = pages[0]; // Stand der ersten Seite, zu dem das Vorschaubild passt
-  let lastPen = 0;
+  let pen = { t: -1e9, x: 0, y: 0, down: -1e9, near: false }; // letztes Stiftsignal, letzte Schreibstelle, schwebt der Stift?
   let glide = 0;
   let fast = false; // gerade in Bewegung: Seitenbilder statt scharfer Zeichnung
   const touches = new Map();
@@ -268,7 +276,7 @@ function startEditor(app, note, prefs, isCurrent) {
       const B = tf ? [tf.ax + (b[0] - tf.ax) * tf.sx + tf.dx, tf.ay + (b[1] - tf.ay) * tf.sy + tf.dy, tf.ax + (b[2] - tf.ax) * tf.sx + tf.dx, tf.ay + (b[3] - tf.ay) * tf.sy + tf.dy] : b;
       lctx.beginPath(); lctx.rect(B[0] - 6, B[1] - 6, B[2] - B[0] + 12, B[3] - B[1] + 12);
       dashed(1.5);
-      if (!tf) for (const k of handles()) { lctx.beginPath(); lctx.arc(k.x, k.y, 9 / view.s, 0, 7); lctx.fillStyle = '#fff'; lctx.fill(); lctx.strokeStyle = '#2b55c9'; lctx.lineWidth = 3 / view.s; lctx.stroke(); }
+      if (!tf) for (const k of handles()) { lctx.beginPath(); lctx.arc(k.x, k.y, 11 / view.s, 0, 7); lctx.fillStyle = '#fff'; lctx.fill(); lctx.strokeStyle = '#2b55c9'; lctx.lineWidth = 3 / view.s; lctx.stroke(); }
     }
   }
   function dashed(w) { lctx.save(); lctx.setLineDash([7 / view.s, 5 / view.s]); lctx.strokeStyle = '#2b55c9'; lctx.lineWidth = w / view.s; lctx.stroke(); lctx.restore(); }
@@ -445,15 +453,16 @@ function startEditor(app, note, prefs, isCurrent) {
     try { stage.setPointerCapture(e.pointerId); } catch { /* Zeiger schon weg */ }
     if (e.pointerType === 'pen') {
       if (prefs.penOnly === null) setPenOnly(true);
-      // Der Handballen lag schon auf: sein Verschieben zurücknehmen
-      if (gesture && e.timeStamp - gesture.t0 < 500) { view.s = gesture.start.s; view.x = gesture.start.x; view.y = gesture.start.y; }
-      if (gesture) { gesture = null; fast = false; render(); }
-      if (act && act.touch) cancelAct();
-      touches.clear();
+      sawPen(e, true);
+      palmDown();
+      if (rolled && e.timeStamp - rolled.t < 250) { Object.assign(view, rolled.start); clampView(); render(); } // Handballen kurz aufgesetzt und weggerutscht
+      rolled = null;
     }
     if (e.pointerType === 'touch') {
-      if ((act && !act.touch) || e.timeStamp - lastPen < 400) return; // Handballen beim Schreiben
+      if (act && !act.touch) return;
+      if (prefs.penOnly && isPalm(e)) { palmDown(); return; }
       touches.set(e.pointerId, [e.clientX, e.clientY]);
+      if (prefs.penOnly && touches.size === 1 && onSelection(e)) { begin(e, 'lasso'); return; } // die Auswahl lässt sich immer mit dem Finger anfassen
       if (prefs.penOnly || touches.size > 1) {
         if (act) { if (act.touch && act.travel > 40 && touches.size === 2) return; cancelAct(); }
         startGesture(e);
@@ -464,13 +473,34 @@ function startEditor(app, note, prefs, isCurrent) {
     begin(e);
   }
 
-  function begin(e) {
+  /** Merkt sich, wann und wo der Stift zuletzt zu spüren war (auch schwebend, ohne Berührung). */
+  function sawPen(e, down = false) {
+    pen.t = e.timeStamp;
+    pen.near = e.type !== 'pointerleave' && e.type !== 'pointerout' && e.type !== 'pointercancel';
+    if (down) { pen.down = e.timeStamp; pen.x = e.clientX; pen.y = e.clientY; }
+  }
+  const isLarge = (e) => Math.max(e.width || 0, e.height || 0) > PALM_SIZE;
+  function isPalm(e) {
+    if (isLarge(e)) return true;
+    const since = e.timeStamp - pen.t;
+    if (since < (pen.near ? 2000 : PEN_GRACE)) return true;
+    if (prefs.tool === 'lasso' || prefs.tool === 'text') return false; // hier wird nicht geschrieben
+    return e.timeStamp - pen.down < PALM_NEAR_MS && Math.hypot(e.clientX - pen.x, e.clientY - pen.y) < PALM_NEAR;
+  }
+  /** Was gerade mit Berührung läuft, war der Handballen: alles zurück auf den Stand davor. */
+  function palmDown() {
+    if (gesture) { Object.assign(view, gesture.start); gesture = null; fast = false; clampView(); render(); }
+    if (act && act.touch) cancelAct();
+    touches.clear();
+  }
+
+  function begin(e, forced = '') {
     const [, wy] = toWorld(e.clientX, e.clientY);
     const wasEditing = !!edit;
     const pi = pageAt(wy);
     const [x, y] = local(e, pi);
     const common = { id: e.pointerId, pi, touch: e.pointerType === 'touch', travel: 0, cx: e.clientX, cy: e.clientY, x0: x, y0: y };
-    let tool = prefs.tool;
+    let tool = forced || prefs.tool;
     if (penErases(e)) tool = 'eraser';
     if (tool !== 'text') commitText();
     if (tool === 'pen' || (tool === 'mark' && !prefs.mark.straight)) {
@@ -495,27 +525,51 @@ function startEditor(app, note, prefs, isCurrent) {
     render(false);
   }
 
+  /** Was liegt unter dem Punkt: ein Griff der Auswahl, ihre Fläche ('') oder nichts (null)? Griffe sind 34 px weit greifbar, bei kleinen Elementen von innen weniger. */
+  function gripAt(x, y) {
+    if (!sel) return null;
+    const b = sel.box;
+    const inside = x > b[0] && x < b[2] && y > b[1] && y < b[3];
+    const reach = inside ? Math.min(34 / view.s, Math.max(8 / view.s, Math.min(b[2] - b[0], b[3] - b[1]) * 0.3)) : 34 / view.s;
+    let best = null;
+    for (const k of handles()) { const d = Math.hypot(k.x - x, k.y - y); if (d < reach && (!best || d < best.d)) best = { k: k.k, d }; }
+    if (best) return best.k;
+    const pad = 16 / view.s;
+    return x > b[0] - pad && x < b[2] + pad && y > b[1] - pad && y < b[3] + pad ? '' : null;
+  }
+  /** Liegt die Berührung auf der Auswahl oder einem Griff? */
+  function onSelection(e) {
+    if (!sel || edit) return false;
+    const [x, y] = local(e, sel.pi);
+    return gripAt(x, y) !== null;
+  }
+  function grab(common, grip) {
+    const b = sel.box;
+    const west = grip === 'nw' || grip === 'sw'; const north = grip === 'nw' || grip === 'ne';
+    act = { ...common, type: 'move', grip, tf: { dx: 0, dy: 0, sx: 1, sy: 1, ax: west ? b[2] : b[0], ay: north ? b[3] : b[1] } };
+    selBar.hidden = true;
+    render();
+  }
+
   function beginLasso(common, x, y) {
-    if (sel && sel.pi === common.pi) {
-      const reach = 24 / view.s;
-      const grip = handles().find((k) => Math.hypot(k.x - x, k.y - y) < reach);
-      const b = sel.box;
-      if (grip || (x > b[0] - 10 && x < b[2] + 10 && y > b[1] - 10 && y < b[3] + 10)) {
-        act = { ...common, type: 'move', grip: grip ? grip.k : '', tf: { dx: 0, dy: 0, sx: 1, sy: 1, ax: b[0], ay: b[1] } };
-        selBar.hidden = true;
-        render();
-        return;
-      }
+    if (sel) {
+      const [sx, sy] = [x, y + top(common.pi) - top(sel.pi)]; // Griffe können über den Seitenrand ragen
+      const grip = gripAt(sx, sy);
+      if (grip !== null) { grab({ ...common, pi: sel.pi, x0: sx, y0: sy }, grip); return; }
     }
+    // Bilder, Texte und Formen lassen sich ohne vorheriges Antippen direkt ziehen
+    const el = topElAt(pages[common.pi], x, y, 6 / view.s);
+    if (el && el.t !== 'ink' && checkboxAt(el, x, y) < 0) { select(common.pi, [el.id]); grab({ ...common, fresh: true }, ''); return; }
     select(null);
     act = { ...common, type: 'lasso', pts: [[x, y]] };
   }
 
   function onMove(e) {
+    if (e.pointerType === 'pen') sawPen(e, !!act && act.id === e.pointerId);
+    if (e.pointerType === 'touch' && prefs.penOnly && touches.has(e.pointerId) && isLarge(e)) { palmDown(); return; } // die Hand rollt erst nach und nach auf
     if (touches.has(e.pointerId)) touches.set(e.pointerId, [e.clientX, e.clientY]);
     if (gesture) { moveGesture(e); return; }
     if (!act || act.id !== e.pointerId) return;
-    if (e.pointerType === 'pen') lastPen = e.timeStamp;
     act.travel = Math.max(act.travel, Math.hypot(e.clientX - act.cx, e.clientY - act.cy));
     const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
     const list = events.length ? events : [e];
@@ -601,10 +655,11 @@ function startEditor(app, note, prefs, isCurrent) {
   }
 
   function onUp(e) {
+    if (e.type === 'pointercancel' && gesture && touches.has(e.pointerId)) { palmDown(); return; } // Android hat den Handballen erkannt
     touches.delete(e.pointerId);
     if (gesture) { endGesture(e); return; }
     if (!act || act.id !== e.pointerId) return;
-    if (e.pointerType === 'pen') lastPen = e.timeStamp;
+    if (e.pointerType === 'pen') sawPen(e, true);
     clearTimeout(holdTimer);
     const a = act;
     if (e.type === 'pointercancel' && a.type !== 'ink' && a.type !== 'erase') { cancelAct(); return; }
@@ -638,6 +693,7 @@ function startEditor(app, note, prefs, isCurrent) {
   }
 
   // ----- Finger: verschieben, zoomen, mit zwei Fingern tippen = rückgängig
+  let rolled = null; // eben beendetes Verschieben: { t, start }, falls es doch der Handballen war
   const spread = () => {
     const p = [...touches.values()];
     const c = [p.reduce((a, q) => a + q[0], 0) / p.length, p.reduce((a, q) => a + q[1], 0) / p.length];
@@ -645,16 +701,26 @@ function startEditor(app, note, prefs, isCurrent) {
   };
   function startGesture(e) {
     const s = spread();
-    gesture = { t0: gesture ? gesture.t0 : e.timeStamp, start: gesture ? gesture.start : { ...view }, last: s, max: Math.max(s.n, gesture ? gesture.max : 0), travel: gesture ? gesture.travel : 0, vy: 0, vx: 0, t: e.timeStamp };
+    gesture = { t0: gesture ? gesture.t0 : e.timeStamp, start: gesture ? gesture.start : { ...view }, last: s, max: Math.max(s.n, gesture ? gesture.max : 0), travel: gesture ? gesture.travel : 0, vy: 0, vx: 0, t: e.timeStamp, go: !!gesture && gesture.go, zoom: false, d0: s.d, c0: s.c, last2: Math.max(s.d, gesture ? gesture.last2 : 0) };
+    rolled = null;
     fast = true;
   }
   function moveGesture(e) {
     if (!touches.has(e.pointerId)) return;
     const s = spread();
     const g = gesture;
-    if (s.n !== g.last.n) { g.last = s; return; }
+    if (s.n !== g.last.n) { g.last = s; g.d0 = s.d; g.c0 = s.c; g.zoom = false; return; }
+    if (!g.go) { // erst nach einem deutlichen Weg bewegen, und dann ohne Sprung
+      if (Math.hypot(s.c[0] - g.c0[0], s.c[1] - g.c0[1]) < SLOP && Math.abs(s.d - g.d0) < SLOP) return;
+      g.go = true;
+      g.travel = SLOP;
+      g.last = s;
+      g.t = e.timeStamp;
+      return;
+    }
     const r = stage.getBoundingClientRect();
-    const k = s.d && g.last.d ? s.d / g.last.d : 1;
+    if (!g.zoom && Math.abs(s.d - g.d0) > 18) { g.zoom = true; g.last = { ...g.last, d: s.d }; }
+    const k = g.zoom && s.d && g.last.d ? s.d / g.last.d : 1;
     zoomAt(g.last.c[0] - r.left, g.last.c[1] - r.top, k);
     const dx = s.c[0] - g.last.c[0]; const dy = s.c[1] - g.last.c[1];
     view.x += dx; view.y += dy;
@@ -667,10 +733,11 @@ function startEditor(app, note, prefs, isCurrent) {
   }
   function endGesture(e) {
     const g = gesture;
-    if (touches.size) { g.last = spread(); return; }
+    if (touches.size) { g.last = spread(); g.d0 = g.last.d; g.c0 = g.last.c; g.zoom = false; return; }
     gesture = null;
-    if (g.max === 2 && g.travel < 14 && e.timeStamp - g.t0 < 300) { fast = false; step(undo, redo); render(); return; }
-    if (g.max === 1 && g.travel < 8 && e.timeStamp - g.t0 < 400) { fast = false; fingerTap(e); render(); return; }
+    if (g.go && g.max === 1 && g.travel < 60) rolled = { t: e.timeStamp, start: g.start };
+    if (g.max === 2 && !g.go && g.last2 > 60 && e.timeStamp - g.t0 < 300) { fast = false; step(undo, redo); render(); return; }
+    if (g.max === 1 && !g.go && e.timeStamp - g.t0 < 400) { fast = false; fingerTap(e); render(); return; }
     let { vx, vy } = g;
     if (e.timeStamp - g.t > 60 || Math.hypot(vx, vy) < 0.15) { settle(); return; }
     let last = performance.now();
@@ -732,7 +799,7 @@ function startEditor(app, note, prefs, isCurrent) {
     const b = sel.box;
     const one = els.length === 1 ? els[0] : null;
     if (one && one.t === 'shape' && isLinear(one.kind)) return [{ k: 'p1', x: one.x1, y: one.y1 }, { k: 'p2', x: one.x2, y: one.y2 }];
-    const out = [{ k: 'se', x: b[2] + 6, y: b[3] + 6 }];
+    const out = [{ k: 'nw', x: b[0] - 6, y: b[1] - 6 }, { k: 'ne', x: b[2] + 6, y: b[1] - 6 }, { k: 'sw', x: b[0] - 6, y: b[3] + 6 }, { k: 'se', x: b[2] + 6, y: b[3] + 6 }];
     if (one && one.t === 'text') out.push({ k: 'e', x: b[2] + 6, y: (b[1] + b[3]) / 2 });
     return out;
   }
@@ -746,11 +813,15 @@ function startEditor(app, note, prefs, isCurrent) {
     else if (act.grip === 'e') act.preview = { ...one, w: Math.max(one.size * 2, one.w + dx) };
     else {
       const w = Math.max(1, b[2] - b[0]); const hh = Math.max(1, b[3] - b[1]);
-      const sx = Math.max(0.1, (w + dx) / w); const sy = Math.max(0.1, (hh + dy) / hh);
-      if (one && one.t === 'shape') { tf.sx = sx; tf.sy = sy; } else { tf.sx = (sx * w + sy * hh) / (w + hh); tf.sy = tf.sx; }
+      const ox = act.grip === 'nw' || act.grip === 'sw' ? -dx : dx; const oy = act.grip === 'nw' || act.grip === 'ne' ? -dy : dy;
+      const least = Math.min(1, 24 / Math.max(w, hh));
+      if (one && one.t === 'shape') { tf.sx = Math.max(least, (w + ox) / w); tf.sy = Math.max(least, (hh + oy) / hh); } else { // Seitenverhältnis bleibt
+        tf.sx = Math.max(least, ((w + ox) * w + (hh + oy) * hh) / (w * w + hh * hh)); tf.sy = tf.sx;
+      }
     }
   }
   function endMove(a) {
+    if (a.travel < 6 && a.fresh) { placeSelBar(); render(); return; } // eben erst angetippt: nur auswählen
     if (a.travel < 6) { // nur getippt: Text öffnen oder Kästchen abhaken
       const el = topElAt(pages[a.pi], a.x0, a.y0, 8 / view.s);
       if (el && toggleCheck(a.pi, el, a.x0, a.y0)) return;
@@ -779,6 +850,15 @@ function startEditor(app, note, prefs, isCurrent) {
     } else select(a.pi, pages[a.pi].els.filter((e) => inLasso(e, a.pts, textHeight)).map((e) => e.id));
     render(false);
   }
+  /** Vergrößert oder verkleinert die Auswahl um ihre Mitte. */
+  function scaleSel(k) {
+    const { pi, ids, box: b } = sel;
+    const size = Math.max(b[2] - b[0], b[3] - b[1]);
+    const s = Math.min(3000, Math.max(24, size * k)) / size;
+    const tf = { sx: s, sy: s, ax: (b[0] + b[2]) / 2, ay: (b[1] + b[3]) / 2 };
+    change(withEls(pi, (els) => els.map((e) => (ids.has(e.id) ? transformEl(e, tf) : e))));
+    select(pi, [...ids]);
+  }
   function recolor(c) {
     const { pi, ids } = sel;
     change(withEls(pi, (els) => els.map((e) => (ids.has(e.id) && e.t !== 'img' ? { ...e, c } : e))));
@@ -798,13 +878,15 @@ function startEditor(app, note, prefs, isCurrent) {
     const text = els.length === 1 && els[0].t === 'text' ? els[0] : null;
     selBar.replaceChildren(...[
       text ? h('button', { class: 'ne-toggle', type: 'button', onclick: () => openText(sel.pi, text) }, icon('edit', 18), 'Bearbeiten') : null,
+      h('button', { class: 'ne-toggle', type: 'button', 'aria-label': 'Kleiner', title: 'Kleiner', onclick: () => scaleSel(1 / 1.15) }, icon('minus', 18)),
+      h('button', { class: 'ne-toggle', type: 'button', 'aria-label': 'Größer', title: 'Größer', onclick: () => scaleSel(1.15) }, icon('plus', 18)),
       h('button', { class: 'ne-toggle', type: 'button', onclick: duplicateSel }, icon('copy', 18), 'Duplizieren'),
       h('button', { class: 'ne-toggle danger', type: 'button', onclick: removeSel }, icon('trash', 18), 'Löschen')].filter(Boolean));
     const y = view.y + (top(sel.pi) + sel.box[1]) * view.s;
     const y2 = view.y + (top(sel.pi) + sel.box[3]) * view.s;
     const w = selBar.offsetWidth;
     const px = Math.max(8, Math.min(vw - w - 8, view.x + ((sel.box[0] + sel.box[2]) / 2) * view.s - w / 2));
-    const py = y > 72 ? y - 66 : Math.min(vh - 60, y2 + 26);
+    const py = y > 84 ? y - 80 : Math.min(vh - 60, y2 + 30);
     selBar.style.transform = `translate(${px}px, ${py}px)`;
   }
 
@@ -925,7 +1007,7 @@ function startEditor(app, note, prefs, isCurrent) {
       newImages.set(key, src);
       knownImages.add(key);
       const pi = current();
-      const f = Math.min(620 / c.width, 700 / c.height, 1);
+      const f = Math.min(620 / c.width, 700 / c.height, (vw * 0.6) / view.s / c.width, (vh * 0.55) / view.s / c.height, 1); // so groß, dass alle Ecken im Bild sind
       const w = c.width * f; const hh = c.height * f;
       const midY = (vh * 0.45 - view.y) / view.s - top(pi);
       const el = { id: elId(), t: 'img', img: key, x: (PAGE_W - w) / 2, y: Math.max(10, Math.min(PAGE_H - hh - 10, midY - hh / 2)), w, h: hh };
@@ -1008,23 +1090,7 @@ function startEditor(app, note, prefs, isCurrent) {
       } }, icon('trash', 18), 'Notiz löschen')));
   }
 
-  async function exportPdf() {
-    if (secret && !(await confirmDialog({ title: 'Als PDF speichern?', message: 'Die PDF-Datei ist nicht verschlüsselt. Jeder, der sie hat, kann diese vertrauliche Notiz lesen.', confirmLabel: 'Trotzdem speichern' }))) return;
-    toast('PDF wird erstellt …');
-    try {
-      const JsPdf = await loadLib();
-      const pdf = new JsPdf({ unit: 'pt', format: 'a4', compress: true });
-      const [w, hh] = [pdf.internal.pageSize.getWidth(), pdf.internal.pageSize.getHeight()];
-      pages.forEach((p, i) => { if (i) pdf.addPage(); pdf.addImage(pageCanvas(p, images, 2).toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, w, hh); });
-      const blob = pdf.output('blob');
-      const name = `${safeFilename(head.title || 'Notiz')}.pdf`;
-      const r = await saveFile(blob, name);
-      if (r === 'needs-gesture') toast('PDF ist fertig.', { action: 'Speichern', onAction: () => saveFile(blob, name), duration: 15000 });
-      else if (r !== 'cancelled') toast('PDF gespeichert.');
-    } catch (e) {
-      toast(`PDF nicht erstellt: ${e.message}`, { kind: 'error' });
-    }
-  }
+  const exportPdf = () => exportNotePdf({ title: head.title, pages, images, secret });
 
   // ---------------------------------------------------------------- Schutz, Beobachter, Ende
   let deleted = false;
@@ -1052,6 +1118,7 @@ function startEditor(app, note, prefs, isCurrent) {
   stage.addEventListener('pointermove', onMove);
   stage.addEventListener('pointerup', onUp);
   stage.addEventListener('pointercancel', onUp);
+  for (const t of ['pointerenter', 'pointerleave']) stage.addEventListener(t, (e) => { if (e.pointerType === 'pen') sawPen(e); });
   stage.addEventListener('wheel', onWheel, { passive: false });
   stage.addEventListener('contextmenu', noMenu); // Stifttaste und langes Drücken öffnen kein Menü
   stage.addEventListener('touchstart', noScroll, { passive: false });
