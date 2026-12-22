@@ -9,6 +9,7 @@ import { forgetStudentInGroups } from './group-store.js';
 import { cleanGroupRecords } from './groups.js';
 import { cleanTimers } from './timer.js';
 import { unlinkClass, cleanEvents, cleanTasks } from './plan.js';
+import { cleanNoteRecords, dropDuplicateNotes } from './note-store.js';
 import { cleanVaultRecords, planVaultRestore, recordId } from './vault.js';
 
 export const ALL = 'all'; // Pseudo-Zeitraum "Alle Zeiträume" (nur für Ansicht und Export)
@@ -124,7 +125,7 @@ export async function loadClass(id) {
   const periodOk = S.periods.some((p) => p.id === saved.periodId);
   const lastFocus = { ...DEFAULT_FOCUS, ...(saved.lastFocus || {}) };
   const focus = ASPECT_BY_KEY[saved.focus] ? saved.focus : DEFAULT_FOCUS.mitarbeit;
-  // Letzter Schwerpunkt im Reiter "Kopfnoten" (Mitarbeit/Verhalten), damit man aus "Hausaufgaben" dorthin zurückfindet
+  // Letzter Schwerpunkt im Bereich Kopfnoten (Mitarbeit/Verhalten). Er bleibt erhalten, wenn man zwischendurch die Hausaufgaben öffnet
   const kopf = ASPECT_BY_KEY[saved.lastKopf] && !ASPECT_BY_KEY[saved.lastKopf].extra ? saved.lastKopf : null;
   S.ui = {
     periodId: periodOk ? saved.periodId : pickDefaultPeriod(S.periods)?.id ?? null,
@@ -466,7 +467,8 @@ export function validateBackup(raw) {
   data.vault = cleanVaultRecords(raw.vault); // nur Geheimtext im erwarteten Format, nie Klartext
   data.groups = cleanGroupRecords(raw.groups, new Set(data.classes.map((c) => c.id)), data.students); // Stärken, Regeln und Verlauf der Gruppen (fehlt in älteren Sicherungen)
   data.timers = cleanTimers(raw.timers); // Timer-Vorlagen (fehlt in älteren Sicherungen)
-  if (!data.classes.length && !data.events.length && !data.tasks.length && !data.timers.length) throw new Error('Die Sicherung enthält keine Klassen, Termine, Aufgaben oder Timer.');
+  data.notes = cleanNoteRecords(raw.notes); // Notizen (fehlen in älteren Sicherungen), vertrauliche stehen als Geheimtext in vault
+  if (!data.classes.length && !data.events.length && !data.tasks.length && !data.timers.length && !data.notes.length && !data.vault.length) throw new Error('Die Sicherung enthält keine Klassen, Termine, Aufgaben, Timer oder Notizen.');
   return data;
 }
 
@@ -477,6 +479,7 @@ export function validateBackup(raw) {
 export async function restoreBackup(data) {
   const vault = await planVaultRestore(data.vault);
   await db.restoreAll({ ...data, vault: vault.records });
+  await dropDuplicateNotes();
   unloadClass();
   touchHomework();
   return vault.mode;

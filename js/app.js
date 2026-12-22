@@ -5,16 +5,19 @@
 //   #/abgabe                Abgabelisten: Klasse wählen
 //   #/kalender[/monat|woche|tag/<JJJJ-MM-TT>]  Kalender
 //   #/aufgaben              Aufgabenliste
+//   #/notizen[/<id>]        Notizen: Übersicht / eine Notiz (Stift, Textmarker, Formen, Text)
+//   #/qr                    QR-Code aus einem Link
 //   #/einstellungen         Einstellungen (gebündelt nach Kategorien)
 //   #/c/<id>/gruppen        Gruppengenerator der Klasse
 //   #/c/<id>/noten          Notenübersicht der Klasse (verschlüsselter Notentresor)
-//   #/c/<id>                Unterrichtsansicht;  /hausaufgaben (mit Bereich Hausaufgaben), /auswertung, /verwalten
+//   #/c/<id>                Kopfnoten der Klasse;  /auswertung (der Kopfnoten, mit Hausaufgaben), /verwalten
+//   #/c/<id>/hausaufgaben   Hausaufgaben der Klasse (eigener Bereich)
 //   #/c/<id>/abgabe[/<id>]  Abgabelisten einer Klasse / eine Liste
 
 import { h, clear, isAndroidApp } from './util.js';
 import { S, loadClass, unloadClass, setFocus, setActiveClass, HW } from './state.js';
 import { ASPECT_BY_KEY } from './aspects.js';
-import { setOrigin } from './nav.js';
+import { setOrigin, setSection } from './nav.js';
 import { open as openDb } from './db.js';
 import { initReminders } from './reminders.js';
 import { closeAllOverlays, clearToast, toast, setArea } from './ui.js';
@@ -30,7 +33,10 @@ import { renderTasks } from './views/tasks.js';
 import { renderGrades, leaveGrades } from './views/grades.js';
 import { renderGroups } from './views/groups.js';
 import { renderSettings } from './views/settings.js';
+import { renderNotes, leaveNotes } from './views/notes.js';
+import { renderNoteEditor, leaveNoteEditor } from './views/note-editor.js';
 import { renderTimer } from './views/timer.js';
+import { renderQr } from './views/qr.js';
 import { showLock, isLocked } from './views/lock.js';
 import { refreshLockState, isLockEnabled, AUTO_LOCK_MS } from './lock.js';
 import { initScreen } from './screen.js';
@@ -52,8 +58,8 @@ function showFatal(err) {
   );
 }
 
-// Bereich (Farbe) je Seite. Die Unterrichtsansicht richtet sich nach dem Reiter (Kopfnoten oder Hausaufgaben).
-const AREA_BY_PAGE = { klassen: 'kopfnoten', einstellungen: 'einstellungen', hausaufgaben: 'hausaufgaben', abgabe: 'abgabe', kalender: 'kalender', aufgaben: 'aufgaben', timer: 'timer' };
+// Bereich (Farbe) je Seite. Kopfnoten und Hausaufgaben einer Klasse sind getrennte Bereiche mit eigener Adresse.
+const AREA_BY_PAGE = { klassen: 'kopfnoten', einstellungen: 'einstellungen', hausaufgaben: 'hausaufgaben', abgabe: 'abgabe', kalender: 'kalender', aufgaben: 'aufgaben', notizen: 'notizen', timer: 'timer', qr: 'qr' };
 const AREA_BY_SUB = { auswertung: 'kopfnoten', verwalten: 'kopfnoten', noten: 'noten', abgabe: 'abgabe', gruppen: 'gruppen', hausaufgaben: 'hausaufgaben' };
 
 async function route() {
@@ -62,6 +68,8 @@ async function route() {
   clearToast();
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (!(parts[0] === 'c' && parts[2] === 'noten')) leaveGrades(); // Bildschirmschutz der Noten zurücknehmen
+  leaveNoteEditor(); // speichert die offene Notiz
+  leaveNotes();
   setArea(parts[0] === 'c' ? AREA_BY_SUB[parts[2]] || 'kopfnoten' : AREA_BY_PAGE[parts[0]] || 'start');
   try {
     if (parts[0] === 'c' && parts[1]) {
@@ -73,6 +81,7 @@ async function route() {
       }
       setActiveClass(parts[1]).catch(() => {}); // das Startmenü merkt sich die zuletzt geöffnete Klasse
       const sub = parts[2];
+      if (sub !== 'verwalten') setSection(sub === 'hausaufgaben' ? 'hausaufgaben' : 'kopfnoten');
       const current = () => my === token;
       document.title = `${S.cls.name} – ${APP_NAME}`;
       if (sub === 'auswertung') renderEvaluate(app);
@@ -85,12 +94,11 @@ async function route() {
         if (my !== token) return;
       } else {
         if (sub === 'hausaufgaben') {
-          await setFocus(HW).catch(() => {}); // öffnet direkt den Reiter "Hausaufgaben"
+          await setFocus(HW).catch(() => {}); // Bereich Hausaufgaben
         } else if (ASPECT_BY_KEY[S.ui.focus] && ASPECT_BY_KEY[S.ui.focus].extra) {
-          await setFocus(S.ui.lastKopf).catch(() => {}); // "Kopfnoten" öffnet immer den Reiter Kopfnoten
+          await setFocus(S.ui.lastKopf).catch(() => {}); // Bereich Kopfnoten: der zuletzt gewählte Schwerpunkt
         }
         if (my !== token) return;
-        setArea(ASPECT_BY_KEY[S.ui.focus] && ASPECT_BY_KEY[S.ui.focus].extra ? 'hausaufgaben' : 'kopfnoten');
         renderLive(app);
       }
     } else {
@@ -102,7 +110,14 @@ async function route() {
       else if (page === 'abgabe') { setOrigin('abgabe'); await renderLzkClasses(app, current); document.title = `Abgabelisten – ${APP_NAME}`; }
       else if (page === 'kalender') { await renderCalendar(app, current, parts.slice(1)); }
       else if (page === 'aufgaben') { await renderTasks(app, current); document.title = `Aufgaben – ${APP_NAME}`; }
+      else if (page === 'notizen') {
+        setOrigin(null);
+        document.title = `Notizen – ${APP_NAME}`;
+        if (parts[1]) await renderNoteEditor(app, parts[1], current);
+        else await renderNotes(app, current);
+      }
       else if (page === 'timer') { setOrigin(null); await renderTimer(app, current); document.title = `Timer – ${APP_NAME}`; }
+      else if (page === 'qr') { setOrigin(null); renderQr(app); document.title = `QR-Code – ${APP_NAME}`; }
       else if (page === 'einstellungen') { setOrigin(null); await renderSettings(app, current); document.title = `Einstellungen – ${APP_NAME}`; }
       else { setOrigin(null); await renderStart(app, current); document.title = APP_NAME; }
       if (my !== token) return;

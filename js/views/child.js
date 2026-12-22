@@ -1,4 +1,5 @@
 // Detailansicht eines Kindes: alle Schwerpunkte mit + und −, Zähler und Verlauf der Beobachtungen.
+// Im Bereich Kopfnoten nur Mitarbeit und Verhalten, im Bereich Hausaufgaben nur diese, in der Auswertung beides.
 
 import { h, deShortDateTime, deLongDateTime, ageText, plural } from '../util.js';
 import { CATEGORIES, ASPECT_BY_KEY, aspectsOf, aspectTitle } from '../aspects.js';
@@ -13,13 +14,15 @@ const HISTORY_STEP = 30;
 /**
  * Öffnet die Detailansicht. onChange() wird aufgerufen, sobald sich Beobachtungen ändern,
  * damit die Ansicht dahinter ihre Zähler aktualisieren kann.
+ * scope: 'kopfnoten', 'hausaufgaben' oder 'alles' (Auswertung).
  */
-export function openChildSheet(studentId, { onChange = () => {}, periodId = null } = {}) {
+export function openChildSheet(studentId, { onChange = () => {}, periodId = null, scope = 'alles' } = {}) {
   const student = getStudent(studentId);
   if (!student) return null;
   let viewPeriod = periodId || S.ui.periodId || (S.periods[0] && S.periods[0].id) || ALL;
   if (viewPeriod === ALL && S.periods.length === 1) viewPeriod = S.periods[0].id;
   let historyLimit = HISTORY_STEP;
+  const categories = CATEGORIES.filter((c) => scope === 'alles' || !!c.extra === (scope === 'hausaufgaben'));
 
   const sh = openSheet({ title: student.name, size: 'wide' });
 
@@ -156,7 +159,7 @@ export function openChildSheet(studentId, { onChange = () => {}, periodId = null
     content.replaceChildren();
     if (viewPeriod === ALL) content.append(h('p', { class: 'hint' }, 'In der Ansicht „Alle Zeiträume“ kannst du nichts hinzufügen. Wähle dafür einen einzelnen Zeitraum.'));
 
-    for (const cat of CATEGORIES) {
+    for (const cat of categories) {
       if (cat.extra) {
         content.append(homeworkSection(cat));
         continue;
@@ -172,8 +175,13 @@ export function openChildSheet(studentId, { onChange = () => {}, periodId = null
       );
     }
 
+    if (scope === 'hausaufgaben') { // dort steht jeder Eintrag schon im Abschnitt
+      sh.body.scrollTop = top;
+      return;
+    }
+
     // Verlauf
-    const all = observationsOf(studentId, viewPeriod).filter((o) => o.aspect !== HW); // Hausaufgaben stehen oben im eigenen Abschnitt
+    const all = observationsOf(studentId, viewPeriod).filter((o) => o.aspect !== HW); // Hausaufgaben haben ihren eigenen Abschnitt
     const shown = all.slice(0, historyLimit);
     const hist = h('section', { class: 'history' }, h('h3', {}, 'Verlauf Mitarbeit und Verhalten'));
     if (!all.length) hist.append(h('p', { class: 'hint' }, 'Noch keine Beobachtungen in diesem Zeitraum.'));

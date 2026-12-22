@@ -1,0 +1,61 @@
+/* Breite Bildschirme (Tablet, Desktop): Kacheln, Karten und Listen nutzen die ganze Breite.
+   Wird nach style.css geladen und gilt erst ab 600 px, das Handy-Layout bleibt unberührt.
+   Neue Kacheln brauchen hier nichts: Die Reihen im Startmenü füllen sich bei jeder Anzahl von selbst. */
+
+@media (min-width: 600px) {
+  .page, .grades-page, .groups-page, .settings-page { max-width: 1500px; }
+  .page > .btn.big, .lzk-wrap > .btn.big { justify-self: center; width: min(100%, 420px); }
+
+  /* ----- Startmenü: drei Kacheln je Reihe (jede 2 von 6 Spalten breit) */
+  .menu { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
+  .menu-tile { grid-column: span 2; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 14px; min-height: 150px; padding: 18px; }
+  .menu-tile .menu-text { flex: none; width: 100%; }
+  .menu-tile .menu-status { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .menu-go { display: none; }
+  /* ----- Karten in so vielen Spalten, wie Platz haben */
+  .class-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); }
+  .class-list > li { display: grid; }
+  .lzk-rows { grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
+  .lzk-none { grid-column: 1 / -1; }
+}
+
+@media (min-width: 600px) and (max-width: 959.98px) {
+  /* Zwei Kacheln übrig: Sie teilen sich die letzte Reihe */
+  .menu-tile:nth-last-child(2):nth-child(3n + 1),
+  .menu-tile:last-child:nth-child(3n + 2),
+  /* Eine Kachel übrig: Die letzten vier stehen zu zweit in zwei Reihen */
+  .menu-tile:nth-last-child(4):nth-child(3n + 1),
+  .menu-tile:nth-last-child(4):nth-child(3n + 1) ~ .menu-tile { grid-column: span 3; }
+}
+
+@media (min-width: 720px) {
+  /* Startmenü: Die Kacheln stehen oben, "Heute" und die offenen Hausaufgaben darunter nebeneinander */
+  .start-page { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .start-page > * { grid-column: 1 / -1; }
+  .start-page > .today-card { order: 1; }
+  .start-page > .hw-overview, .start-page > .empty { order: 2; }
+  .start-page > .today-card, .start-page > .today-card ~ .hw-overview, .start-page > .today-card ~ .empty { grid-column: auto; }
+
+  .task-sections { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
+  .timer-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); }
+  .timer-list > .section-row, .timer-list > .empty-note { grid-column: 1 / -1; }
+}
+
+/* ----- Querformat */
+@media (min-width: 960px) {
+  /* Alle Kacheln einer Gruppe in einer Reihe */
+  .menu { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .menu-tile { grid-column: auto; }
+  /* Ab sieben Kacheln wird es dafür zu eng: dann vier je Reihe */
+  .menu:has(> :nth-child(7)) { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: row; }
+
+  .hw-page { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .hw-page > .hw-filter, .hw-page > .btn { grid-column: 1 / -1; }
+  /* Klasse verwalten: Kinderliste rechts, alles andere links */
+  .manage-page { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto 1fr; align-items: start; }
+  .manage-page > :nth-child(2) { grid-column: 2; grid-row: 1 / span 3; }
+  .cal-main.monat, .cal-main.woche, .cal-main.tag { max-width: 1500px; }
+}
+@media (min-width: 1100px) {
+  .settings-page { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

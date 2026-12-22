@@ -1,8 +1,8 @@
 // Lokaler Speicher im Browser (IndexedDB). Es werden keine Daten an einen Server gesendet.
 
 const DB_NAME = 'kopfnoten-beobachter';
-const DB_VERSION = 4; // 2: Abgabelisten ('lzk'), 3: Termine ('events'), Aufgaben ('tasks') und Notentresor ('vault', nur Geheimtext), 4: Gruppen ('groups', je Klasse ein Eintrag) und Timer ('timers')
-export const STORES = ['classes', 'students', 'periods', 'observations', 'lzk', 'events', 'tasks', 'vault', 'groups', 'timers', 'meta'];
+const DB_VERSION = 5; // 2: Abgabelisten ('lzk'), 3: Termine ('events'), Aufgaben ('tasks') und Notentresor ('vault', nur Geheimtext), 4: Gruppen ('groups', je Klasse ein Eintrag) und Timer ('timers'), 5: Notizen ('notes', die vertraulichen liegen stattdessen als Geheimtext in 'vault')
+export const STORES = ['classes', 'students', 'periods', 'observations', 'lzk', 'events', 'tasks', 'vault', 'groups', 'timers', 'notes', 'meta'];
 const CLASS_STORES = ['students', 'periods', 'observations', 'lzk'];
 
 let dbPromise = null;
@@ -41,6 +41,7 @@ export function open() {
         db.createObjectStore('groups', { keyPath: 'classId' });
         db.createObjectStore('timers', { keyPath: 'id' });
       }
+      if (ev.oldVersion < 5) db.createObjectStore('notes', { keyPath: 'id' });
     };
     req.onsuccess = () => {
       const db = req.result;
@@ -191,15 +192,15 @@ export const metaSet = (key, value) => put('meta', { key, value });
 
 /** Alle Daten für die Sicherung. */
 export async function dumpAll() {
-  const [classes, students, periods, observations, lzk, events, tasks, vault, groups, timers] = await Promise.all([
-    getAll('classes'), getAll('students'), getAll('periods'), getAll('observations'), getAll('lzk'), getAll('events'), getAll('tasks'), getAll('vault'), getAll('groups'), getAll('timers'),
+  const [classes, students, periods, observations, lzk, events, tasks, vault, groups, timers, notes] = await Promise.all([
+    getAll('classes'), getAll('students'), getAll('periods'), getAll('observations'), getAll('lzk'), getAll('events'), getAll('tasks'), getAll('vault'), getAll('groups'), getAll('timers'), getAll('notes'),
   ]);
-  return { classes, students, periods, observations, lzk, events, tasks, vault, groups, timers }; // vault: nur Geheimtext, nie Klartext
+  return { classes, students, periods, observations, lzk, events, tasks, vault, groups, timers, notes }; // vault: nur Geheimtext, nie Klartext
 }
 
 /** Spielt eine Sicherung ein. Vorhandene Einträge mit gleicher ID werden überschrieben, nichts wird gelöscht. */
 export function restoreAll(data) {
-  const names = ['classes', 'students', 'periods', 'observations', 'lzk', 'events', 'tasks', 'vault', 'groups', 'timers'];
+  const names = ['classes', 'students', 'periods', 'observations', 'lzk', 'events', 'tasks', 'vault', 'groups', 'timers', 'notes'];
   return run(names, 'readwrite', (tx) => {
     for (const name of names) {
       const s = tx.objectStore(name);

@@ -31,7 +31,7 @@ const DISCLAIMER = 'Die Zählung dokumentiert Beobachtungen und ersetzt nicht di
 let libPromise = null;
 let fontPromise = null;
 
-function loadLib() {
+export function loadLib() {
   if (globalThis.jspdf && globalThis.jspdf.jsPDF) return Promise.resolve(globalThis.jspdf.jsPDF);
   if (!libPromise) {
     libPromise = new Promise((resolve, reject) => {

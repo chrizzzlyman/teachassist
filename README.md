@@ -3,13 +3,15 @@
 Eine App für Lehrkräfte (früher „Lehrertasche“). Im **Startmenü** wählst du oben die **Klasse** und darunter, was du tun möchtest. Jeder Bereich hat seine eigene ruhige Farbe:
 
 - **Kopfnoten beobachten:** Beobachtungen zu **Mitarbeit** und **Verhalten** im Unterricht mit einem Tipp festhalten und später als PDF dokumentieren. Die 13 Schwerpunkte stammen aus den Bewertungsmatrizen *Mitarbeit* und *Verhalten* (Stand 05.08.2025).
-- **Hausaufgaben:** vergessene Hausaufgaben zählen, mit genauem Datum festhalten und als nachgeholt abhaken. Das ist ein **eigener Reiter**, getrennt von den Kopfnoten. Die offenen stehen auch im Startmenü.
+- **Hausaufgaben:** vergessene Hausaufgaben zählen, mit genauem Datum festhalten und als nachgeholt abhaken. Das ist ein **eigener Bereich**, getrennt von den Kopfnoten. In der Auswertung der Kopfnoten werden sie zusätzlich aufgelistet. Die offenen stehen auch im Startmenü.
 - **Abgabelisten:** für jede Lernzielkontrolle eine Liste je Klasse. Beim Einsammeln tippst du auf den Namen, wer abgegeben hat.
 - **Noten:** Einzelnoten je Fach mit Gewichtung und Durchschnitt, **verschlüsselt** in einem Notentresor mit eigenem Passwort (siehe unten).
 - **Kalender:** Monat, Woche und Tag wie in einem Kalender-App, mit Serienterminen, Feiertagen und Erinnerungen.
 - **Aufgaben:** eine To-do-Liste mit Fälligkeit und Erinnerung.
 - **Gruppen:** teilt die Kinder einer Klasse in möglichst ausgeglichene Gruppen ein, mit Regeln und Stärken (siehe unten).
 - **Timer:** Zeitphasen für den Unterricht mit Themes, Sanduhr, Ziffern und Kreis (siehe unten).
+- **QR-Code:** macht aus einem Link einen QR-Code, den die Kinder mit ihren Geräten einscannen (siehe unten).
+- **Notizen:** schreiben und zeichnen mit dem Tablet-Stift, markieren, unterstreichen, Formen, Text und Bilder, auf Wunsch verschlüsselt (siehe unten).
 - **Einstellungen:** alles Interne an einem Ort, nach Kategorien geordnet (siehe unten).
 
 Die App läuft komplett auf dem Gerät, als Web-App (iPad, iPhone, Android, Laptop) oder als **Android-App mit Widget**. **Alle Daten bleiben auf dem Gerät.** Es gibt keinen Server, kein Konto und kein Tracking.
@@ -18,17 +20,17 @@ Die App läuft komplett auf dem Gerät, als Web-App (iPad, iPhone, Android, Lapt
 
 1. **Startmenü:** Ganz oben steht die Karte **Heute** (Termine und fällige Aufgaben), darunter die **Klassenwahl** (ein Tipp auf den Klassennamen). Die Kacheln *Kopfnoten beobachten*, *Hausaufgaben*, *Abgabelisten* und *Noten* führen **direkt in die gewählte Klasse**, man muss die Klasse nicht mehr in jedem Untermenü neu wählen. *Gruppen* öffnet den Gruppengenerator der gewählten Klasse. Dazu kommen die Kacheln *Kalender*, *Aufgaben*, *Timer* und *Einstellungen* (gelten für alle Klassen). Darunter stehen die **offenen Hausaufgaben** aller Klassen, die älteste zuerst, mit genauem Datum. Ein Tipp auf **Nachgeholt** hakt sie ab (mit „Rückgängig“). Über „Klassen“ in der Klassenwahl legst du Klassen an und verwaltest sie.
 2. **Klasse anlegen** (Klassenwahl → Klassen): Name, Namen der Kinder (eine Zeile pro Kind, auch aus einer Tabelle einfügbar) und ein erster Beobachtungszeitraum (z. B. Halbjahr).
-3. **Im Unterricht (Fokus-Modus):** In der Klasse gibt es zwei **Reiter**: *Kopfnoten* (darin umschaltbar *Mitarbeit* und *Verhalten*) und *Hausaufgaben*. Unter *Kopfnoten* wählst du oben den Schwerpunkt, zum Beispiel *Beteiligung*. Unter dem Schwerpunkt steht, was ein **+** und was ein **−** bedeutet. Bei jedem Kind tippst du auf **+** oder **−**. Jeder Tipp zeichnet einen Strich in die Strichliste über dem Button. So siehst du auf einen Blick, wen du noch nicht beobachtet hast.
+3. **Kopfnoten im Unterricht (Fokus-Modus):** Die Kachel *Kopfnoten beobachten* öffnet den Bereich Kopfnoten, darin umschaltbar *Mitarbeit* und *Verhalten*. Hausaufgaben kommen hier nicht vor, sie haben ihren eigenen Bereich mit eigener Kachel. Du wählst oben den Schwerpunkt, zum Beispiel *Beteiligung*. Unter dem Schwerpunkt steht, was ein **+** und was ein **−** bedeutet. Bei jedem Kind tippst du auf **+** oder **−**. Jeder Tipp zeichnet einen Strich in die Strichliste über dem Button. So siehst du auf einen Blick, wen du noch nicht beobachtet hast.
 4. **Vertippt?** Direkt nach dem Tipp erscheint unten „Rückgängig“.
 5. **Hausaufgaben:**
-   - Im Startmenü öffnet die Kachel *Hausaufgaben* die gewählte Klasse **direkt im Reiter Hausaufgaben**. Über „Alle … anzeigen“ unter den offenen Hausaufgaben kommst du zur Übersicht **aller Klassen** mit Klassenfilter.
-   - In der Klasse hat jedes Kind zwei Buttons: **Vergessen** (rot) und **✓** (grün, nachgeholt). *Vergessen* merkt sich Tag und Uhrzeit und legt die Hausaufgabe als **offen** an. ✓ hakt die **älteste offene** Hausaufgabe des Kindes ab. Links steht die Strichliste der nachgeholten (grün), rechts die der offenen (rot). Am Reiter zeigt eine Zahl, wie viele Hausaufgaben in der Klasse noch offen sind.
-   - Im Kind-Detail steht jeder Eintrag mit Wochentag, Datum und Uhrzeit sowie dem Datum des Nachholens. Dort kannst du Einträge als nachgeholt markieren, wieder öffnen, mit Notiz versehen oder löschen.
+   - Im Startmenü öffnet die Kachel *Hausaufgaben* den **eigenen Bereich Hausaufgaben** der gewählten Klasse. Über „Alle … anzeigen“ unter den offenen Hausaufgaben kommst du zur Übersicht **aller Klassen** mit Klassenfilter.
+   - In der Klasse hat jedes Kind zwei Buttons: **Vergessen** (rot) und **✓** (grün, nachgeholt). *Vergessen* merkt sich Tag und Uhrzeit und legt die Hausaufgabe als **offen** an. ✓ hakt die **älteste offene** Hausaufgabe des Kindes ab. Links steht die Strichliste der nachgeholten (grün), rechts die der offenen (rot). In der Kopfzeile steht, wie viele Hausaufgaben in der Klasse noch offen sind.
+   - Ein Tipp auf den Namen zeigt nur die Hausaufgaben des Kindes. Dort steht jeder Eintrag mit Wochentag, Datum und Uhrzeit sowie dem Datum des Nachholens. Dort kannst du Einträge als nachgeholt markieren, wieder öffnen, mit Notiz versehen oder löschen.
    - Der Zähler steht in Auswertung und PDF in einer eigenen Spalte (mit „davon offen“) und fließt **nicht** in „Gesamt“ ein, damit die Zählung der Matrix-Schwerpunkte sauber bleibt.
 6. **Abgabelisten:** Die Kachel *Abgabelisten* öffnet die Listen der gewählten Klasse. Im Startmenü steht auf der Kachel, wie viele noch unvollständig sind. Du legst für jede Lernzielkontrolle eine Liste an (Name und Datum). Beim Einsammeln tippst du auf den Namen des Kindes. Die Zeile zeigt „abgegeben“ mit Tag und Uhrzeit. Oben steht „3 von 28 abgegeben“ und wer fehlt. Mit *Nur fehlende* blendest du alle anderen aus. Ein zweiter Tipp nimmt die Abgabe zurück. Die Listen sind auch über das Symbol in der Kopfzeile einer Klasse erreichbar.
 7. **Kalender, Aufgaben, Noten, Gruppen, Timer, Einstellungen, Erinnerungen:** siehe die Abschnitte unten.
-8. **Sonderfälle:** Tipp auf den Namen öffnet alle 13 Schwerpunkte des Kindes mit + und − sowie den Hausaufgaben-Zähler, den Verlauf aller Beobachtungen und die Möglichkeit, Notizen anzufügen oder Einträge zu löschen.
-9. **Auswertung:** Tabelle aller Kinder und Schwerpunkte mit Zählern und einem kleinen Tendenz-Balken. Mit „Wenigste zuerst“ findest du die Kinder, die du länger nicht beobachtet hast. Die App schlägt **keine Note** vor. Die Bewertung bleibt deine Entscheidung nach der Bewertungsmatrix.
+8. **Sonderfälle:** Tipp auf den Namen im Bereich Kopfnoten öffnet alle 13 Schwerpunkte des Kindes mit + und −, den Verlauf aller Beobachtungen und die Möglichkeit, Notizen anzufügen oder Einträge zu löschen.
+9. **Auswertung der Kopfnoten:** Tabelle aller Kinder und Schwerpunkte mit Zählern und einem kleinen Tendenz-Balken. Mit „Wenigste zuerst“ findest du die Kinder, die du länger nicht beobachtet hast. Unter der Tabelle sind die **vergessenen Hausaufgaben** je Kind mit Datum aufgelistet, noch offene und nachgeholte, für den gewählten Zeitraum. Ein Tipp auf den Namen öffnet hier Kopfnoten und Hausaufgaben zusammen. Die App schlägt **keine Note** vor. Die Bewertung bleibt deine Entscheidung nach der Bewertungsmatrix.
 10. **PDF:** Klassenübersicht (Querformat), Bericht für ein Kind (z. B. für Elterngespräche) oder Berichte für alle Kinder in einer Datei.
 11. **Mehrere Klassen und Zeiträume:** Beliebig viele Klassen auf einem Gerät. Pro Klasse beliebig viele Beobachtungszeiträume. Neue Beobachtungen gehören immer zum gewählten Zeitraum, der oben als Pille angezeigt wird. Liegt der heutige Tag außerhalb des gewählten Zeitraums, färbt sich die Pille gelb.
 
@@ -81,10 +83,37 @@ Die Kachel *Timer* ist ein Baustein für Zeitphasen im Unterricht. Oben starten 
 
 - **Phasen selbst anlegen und benennen:** Ein Timer besteht aus bis zu 12 Phasen mit eigenem Namen, Dauer (Minuten und Sekunden) und Farbe. Beispiel: 20 Minuten insgesamt, davon 5 Minuten *Stille*, dann 10 Minuten *Partner*, dann 5 Minuten *Gemeinsam*. Die Gesamtzeit steht im Editor.
 - **Anzeigen, auch kombinierbar:** *Sanduhr*, *Zifferntimer* (Restzeit der Phase und gesamt) und *Kreistimer* (bunte Scheibe, deren Phasenstücke nacheinander ablaufen). Du kannst eine, zwei oder alle drei zugleich einschalten, mindestens eine bleibt an.
-- **Themes:** *Klassisch* (folgt den App-Farben), *Weihnachten*, *Ostern*, *Frühling*, *Sommer*, *Herbst*, *Winter* und *Weltraum*, jeweils mit eigenen Farben und aufwendig gezeichneten Szenen am unteren Bildrand (zum Beispiel Weihnachtsbäume mit Lichterkette und Geschenkestapel, Schneemann, Osterhase mit Körbchen, Blumenbeete, Sandburg, Laubhaufen mit Igel, Rakete und Planet) sowie ruhiger Bewegung im Hintergrund (Schnee, Schmetterlinge, Wolken, Blätter, Sterne …). Die Grafiken werden an die Bildschirmhöhe angepasst und nie oben abgeschnitten. Ist im Gerät „Bewegung reduzieren“ eingestellt, stehen die Bilder still.
+- **Themes:** *Klassisch* (folgt den App-Farben), *Weihnachten*, *Ostern*, *Frühling*, *Sommer*, *Herbst*, *Winter* und *Weltraum*, jeweils mit eigenen Farben und einer durchgehenden Landschaft (zum Beispiel Weihnachtsbaum mit Geschenken und verschneiter Hütte, Schneemann im Tannenwald, Osterhase auf der Wiese, Strand mit Palme und Sandburg, Herbstbäume mit Kürbissen und Igel, Rakete und Astronaut auf dem Mond) sowie ruhiger Bewegung im Hintergrund (Schnee, Schmetterlinge, Wolken, Blätter, Sterne …). Boden und Gegenstände werden gemeinsam für die jeweilige Bildschirmgröße gezeichnet: Alles steht auf dem Boden, Entferntes ist kleiner, und nichts wird abgeschnitten. Ist im Gerät „Bewegung reduzieren“ eingestellt, stehen die Bilder still.
 - **Bühne:** Der Timer läuft im Vollbild mit großem Phasennamen („Phase 2 von 3“) und Phasen-Chips. Knöpfe: Neustart, vorige und nächste Phase, Pause und Weiter sowie +1 Min. Ein kurzer Ton am Phasenwechsel, ein längerer am Ende und die Vibration sind je Timer ein- und ausschaltbar.
 - **Genauigkeit:** Die Zeit wird aus der Uhr berechnet statt mitgezählt und bleibt deshalb auch nach einer kurzen Verzögerung richtig. Solange der Timer offen ist, hält die App den Bildschirm an (Wake Lock bzw. Android-Flag). **Töne und Vibration gibt es nur, solange die App offen und der Bildschirm an ist.** Eine Erinnerung bei geschlossener App ist nicht Teil des Timers (dafür sind Kalender und Aufgaben da). Vibration ist im Browser auf iPhone und iPad nicht möglich.
 - Timer enthalten **keine Namen und keine Noten.** Sie stehen in der Sicherung.
+
+## QR-Code
+
+Die Kachel *QR-Code* öffnet eine Zeile für einen **Link**. Sobald ein Link darin steht, erscheint darunter der Code. *Groß zeigen* (oder ein Tipp auf den Code) füllt den Bildschirm, immer schwarz auf weiß, darunter steht der Link zum Abtippen.
+
+- `https://` darf fehlen, die App ergänzt es. Steht um den Link herum noch Text (zum Beispiel aus einer Nachricht), nimmt die App den ersten Link daraus.
+- Der Code entsteht **auf dem Gerät**, ohne Internet und ohne fremden Dienst. Er läuft nicht ab. Der Link wird nicht gespeichert und steht nicht in der Sicherung.
+- Die App prüft nicht, ob es die Seite gibt. Zum Öffnen brauchen die Schülergeräte Internet.
+- Lange Links ergeben feine Codes, die sich aus der Entfernung schlechter einscannen lassen. Die App weist darauf hin.
+
+## Notizen
+
+Die Kachel *Notizen* öffnet die Übersicht mit Suche, Filter nach Art und Vorschaubildern. **Neue Notiz** bietet eine Vorlage für Gespräche (Datum, Teilnehmende, Anlass, Notizen, Vereinbarungen, nächster Schritt) oder ein leeres Blatt. Eine Notiz lässt sich einer Klasse und einem Kind zuordnen.
+
+- **Stift:** sieben Farben und eine Farbtafel, vier Stärken, auf Wunsch druckabhängig. Hältst du am Ende eines Strichs kurz an, wird daraus eine gerade Linie, ein Kreis, ein Rechteck oder ein Dreieck.
+- **Textmarker und Unterstreichen:** Der Textmarker liegt immer unter der Schrift. *Unterstreichen* zieht eine Linie, die fast waagerechte Züge gerade ausrichtet.
+- **Formen:** Pfeil, Doppelpfeil, Linie, gestrichelte Linie, Rechteck, Kreis, Dreieck, Raute, Sprechblase, Stern, Haken, Kreuz.
+- **Text:** Größe, Farbe, fett, kursiv, unterstrichen, hinterlegt, Listen und Checklisten. Kästchen hakst du mit dem Werkzeug *Text* oder *Auswählen* durch Antippen ab.
+- **Bild:** fügt ein Foto oder Bild ein (verkleinert auf höchstens 1600 Pixel).
+- **Radierer:** ganze Striche oder genau. Text und Bilder löschst du über *Auswählen*.
+- **Auswählen:** antippen oder einkreisen, dann verschieben (auch auf eine andere Seite), vergrößern, umfärben, duplizieren, löschen.
+- **Finger:** Sobald die App einen Stift erkennt, schreibt nur noch der Stift. Ein Finger verschiebt die Seite, zwei Finger zoomen, ein kurzer Tipp mit zwei Fingern macht rückgängig. Mit *Finger* schaltest du das Schreiben mit dem Finger wieder ein. Meldet der Stift eine gedrückte Taste, radiert er.
+- **Mehrere Seiten,** Papier liniert, kariert, gepunktet oder blanko, Export als PDF. Gespeichert wird von selbst.
+
+**Vertraulich:** Der Schalter (beim Anlegen oder über die drei Punkte) verschlüsselt die Notiz im selben Tresor wie die Noten. Sie öffnet sich nur mit dem **Notenpasswort**. Solange der Tresor zu ist, zeigt die Übersicht nur die Anzahl, keinen Titel. Ist eine vertrauliche Notiz geöffnet, sperrt sich der Tresor frühestens nach 10 Minuten ohne Eingabe. **Notizen ohne diesen Schalter sind nicht verschlüsselt.** Wer das Notenpasswort vergisst, verliert auch die vertraulichen Notizen. Eine exportierte PDF-Datei ist nie verschlüsselt. Alle Notizen sind in der Sicherung enthalten.
+
+Handschrift wird nicht in Text umgewandelt und deshalb auch nicht von der Suche gefunden.
 
 ## Kalender
 
@@ -171,7 +200,7 @@ Die Android-Dateien liegen im Ordner `android/`. Eine APK kann nur mit dem Andro
 - Die Android-App hat einen **eigenen Datenspeicher.** Daten aus der Web-App im Browser sind dort nicht automatisch da. Erstelle in der Web-App eine **Sicherung** (*Einstellungen → Daten → Sichern und wiederherstellen*) und spiele sie in der Android-App ein. Danach den Browser-Speicher nicht mehr nutzen, sonst gibt es zwei Stände.
 - Die App ruft **nie das Internet auf.** Jede Anfrage, die nicht aus den eigenen App-Dateien kommt, wird blockiert. Links öffnen im Browser.
 - **Signatur:** Damit neue Versionen als Update über die alte installiert werden, liegt eine Schlüsseldatei im Repository (`android/signing/`). Weil sie öffentlich ist, könnte jemand eine APK mit derselben Signatur bauen. Deine Daten sind trotzdem geschützt, denn Android trennt Apps voneinander, und Updates kannst du nur selbst einspielen. Wenn du das nicht möchtest, lege eigene Schlüssel an und hinterlege sie in den Repository-Secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` und `KEY_PASSWORD`. Der Workflow verwendet sie dann automatisch. (Einmaliger Wechsel des Schlüssels erfordert eine Neuinstallation und damit Sicherung und Wiederherstellung.)
-- **Umbenennung (Lehrertasche → TeachAssist):** Die technische Kennung der App (`app.lehrertasche`) und der Schlüssel bleiben **absichtlich unverändert**. So wird die neue APK als Update über die alte „Lehrertasche“ installiert, **deine Daten bleiben erhalten**, nur Name und Symbol ändern sich. Dafür muss die APK neu gebaut werden (Actions → *Android-APK bauen*). Die Version ist jetzt 2.1 (`versionCode 3`). Lege vor dem Update vorsichtshalber eine Sicherung an. Auch die interne Datenbank der Web-App behält ihren Namen, damit nichts verloren geht. Alte Sicherungsdateien (`Lehrertasche-Sicherung_…` oder `Kopfnoten-Sicherung_…`) lassen sich weiter einspielen.
+- **Umbenennung (Lehrertasche → TeachAssist):** Die technische Kennung der App (`app.lehrertasche`) und der Schlüssel bleiben **absichtlich unverändert**. So wird die neue APK als Update über die alte „Lehrertasche“ installiert, **deine Daten bleiben erhalten**, nur Name und Symbol ändern sich. Dafür muss die APK neu gebaut werden (Actions → *Android-APK bauen*). Die Version ist jetzt 2.2 (`versionCode 4`). Lege vor dem Update vorsichtshalber eine Sicherung an. Auch die interne Datenbank der Web-App behält ihren Namen, damit nichts verloren geht. Alte Sicherungsdateien (`Lehrertasche-Sicherung_…` oder `Kopfnoten-Sicherung_…`) lassen sich weiter einspielen.
 - **Version hochzählen:** `versionCode` in `android/app/build.gradle` erhöhen, wenn du ein Update über eine installierte Version legen willst.
 - In Android Studio lässt sich der Ordner `android/` direkt öffnen und bauen.
 
@@ -216,6 +245,7 @@ index.html            Einstieg
 manifest.webmanifest  Installation als App
 sw.js                 Offline-Betrieb (Service Worker)
 css/style.css         Gestaltung (hell und dunkel, Bereichsfarben, Schrift Rubik)
+css/tablet.css        Anordnung auf breiten Bildschirmen (Kacheln, Karten und Listen, ab 600 px)
 js/app.js             Start und Adressen (Startmenü, Klassen, Hausaufgaben, Abgabelisten, Kalender, Aufgaben, Noten, Unterricht)
 js/aspects.js         Die 13 Schwerpunkte mit Hinweisen zu + und − und der Hausaufgaben-Zähler
 js/db.js              Lokaler Speicher (IndexedDB)
@@ -235,13 +265,14 @@ js/grade-prefs.js     Einstellung „Plus und Minus bei Noten“
 js/groups.js          Gruppengenerator (Einteilung, Regeln, Ausgleich), ohne Oberfläche und Speicher
 js/group-store.js     Speicher der Gruppendaten je Klasse (Stärkenprofile, Regeln, Verlauf)
 js/timer.js           Timer (Phasen, Themes, Ablauf aus der Uhr), ohne Oberfläche
+js/qr.js              QR-Code aus einem Link (Prüfung des Links, Kästchen), ohne Oberfläche
 js/views/timer-scenes.js  Gezeichnete Szenen der Timer-Themes (Bäume, Geschenke, Schneemann, Rakete …)
 js/views/groups-stage.js  Klassenansicht der Gruppen (Namenskasten, Einteilen, Neu mischen, zwölf Farben)
 js/views/reminder-screen.js  Vollbild-Hinweis für Termine, solange die App offen ist
 js/version.js         Versionsanzeige
 js/pdf.js             PDF-Erzeugung
 js/views/             Startmenü, Klassenliste, Hausaufgaben, Abgabelisten, Unterricht, Kind-Detail, Auswertung, Verwalten, Export, Sicherung, Erinnerungen, Sperrbildschirm, Kalender, Terminformular, Aufgaben, Noten, Einstellungen, Gruppen, Timer (mit Bühne)
-vendor/               jsPDF (MIT)
+vendor/               jsPDF (MIT), qrcode-generator (MIT)
 fonts/                Rubik (App) und Liberation Sans (PDF), beide SIL OFL
 licenses/             Lizenztexte der enthaltenen Bausteine
 android/              Android-App (WebView-Hülle, Widget, Gradle), wird per GitHub Actions gebaut
@@ -258,16 +289,18 @@ android/              Android-App (WebView-Hülle, Widget, Gradle), wird per Git
 
 ## Hinweise zur Prüfung
 
-**Web-App:** Getestet wurde in Chrome am Desktop sowie mit Tablet- und Handy-Emulation (Layout hell und dunkel, 320 bis 1180 px Breite, Bedienung, Startmenü mit Klassenwahl, Reiter Kopfnoten und Hausaufgaben, PDF-Export, Sicherung mit und ohne Passwort, Wiederherstellung, Tippflächen von mindestens 44 px, Farbkontraste ab 4,5 : 1, Schrift 150 %, Offline-Betrieb, Hausaufgaben mit Nachholen, Abgabelisten, Code-Sperre mit Fehlversuchen, Zeitsperre und „Code vergessen“, Datenbank-Update von älteren Ständen). Dazu kommen die neuen Bereiche:
+**Web-App:** Getestet wurde in Chrome am Desktop sowie mit Tablet- und Handy-Emulation (Layout hell und dunkel, 320 bis 1180 px Breite, Bedienung, Startmenü mit Klassenwahl, getrennte Bereiche Kopfnoten und Hausaufgaben, PDF-Export, Sicherung mit und ohne Passwort, Wiederherstellung, Tippflächen von mindestens 44 px, Farbkontraste ab 4,5 : 1, Schrift 150 %, Offline-Betrieb, Hausaufgaben mit Nachholen, Abgabelisten, Code-Sperre mit Fehlversuchen, Zeitsperre und „Code vergessen“, Datenbank-Update von älteren Ständen). Dazu kommen die neuen Bereiche:
 
 - **Kalender:** Monats-, Wochen- und Tagesansicht, Termine anlegen, ändern, löschen, Wochenserien („nur dieser Termin“ / „alle der Serie“), ganztägige und mehrtägige Termine, Feiertage, Kalenderdatei (.ics) exportieren und importieren (auch mit Dopplern und kaputten Dateien).
 - **Aufgaben:** Schnelleingabe, Abschnitte nach Fälligkeit, Abhaken mit Rückgängig, Filter nach Klasse, Verhalten beim Löschen einer Klasse.
 - **Erinnerungen:** Reihenfolge und Zeitpunkte der Erinnerungen (Berechnung als Einheitentest), Browser-Mitteilung genau einmal, Hinweis ohne Erlaubnis, Übergabe an die Android-Brücke (nachgebildet). **Vollbild-Hinweis:** Inhalt (nur Art, Uhrzeit, Titel, Klasse), Schalter und Speicherung, mehrere Hinweise nacheinander, Escape, unsichere Adressen, „Titel verbergen“, gesperrte App, Test-Knopf, Fragen der Android-Hülle (nachgebildet).
 - **Bildschirm anlassen:** Wake Lock im Browser (nachgebildet), Meldung an die Android-Brücke (nachgebildet), Freigabe nach Ruhe und im Hintergrund, Verweigerung durch den Browser, Schalter und Speicherung.
-- **Name, Logo, Schrift, Farben:** Titel, Manifest, Symbole (Größen, abgerundete Ecken, Maskable), Schrift Rubik geladen, Cache-Liste vollständig, Kontraste aller zehn Bereichsfarben in Hell und Dunkel, Bereichsfarbe und Adressleistenfarbe je Seite, Reiterwechsel, keine Überbreite bei 320 px.
+- **Name, Logo, Schrift, Farben:** Titel, Manifest, Symbole (Größen, abgerundete Ecken, Maskable), Schrift Rubik geladen, Cache-Liste vollständig, Kontraste aller zwölf Bereichsfarben in Hell und Dunkel, Bereichsfarbe und Adressleistenfarbe je Seite, keine Überbreite bei 320 px.
 - **Einstellungen und Plus/Minus:** alle sechs Kategorien und zehn Einträge, Fenster öffnen und schließen, Schalter speichern, Noten ohne Plus/Minus, bereits vergebene Plus/Minus-Noten bleiben und zählen weiter, Schalter bei gesperrtem Tresor.
 - **Gruppen:** Verteilung bei allen Gruppenzahlen und Größen, Regeln (nicht zusammen, immer zusammen, nicht erfüllbar), Ausgleich der Stärken auch bei zwei bis fünf kombinierten Stärken (Einheitentest mit 224 Prüfungen, bei kleinen Klassen mit Gesamtsuche verglichen: der Algorithmus findet in allen geprüften Fällen das Optimum; 30 Kinder, 6 Gruppen und 4 Stärken in unter zwei Sekunden), Klassenansicht mit Einteilen und Neu mischen (Animation, Bewegung reduzieren, Abbruch mitten in der Animation, abwesende Kinder, Farben, Regeln), wechselnde Partner, Profile und „jedes Mal neu“, Klassenansicht ohne Stärken, Sicherung, Löschen von Kindern, ungültige Daten in Sicherungen.
-- **Timer:** Ablauf der Phasen aus der Uhr (Einheitentest mit 185 Prüfungen, mit Pause, Überspringen, +1 Minute), Editor mit Phasen, Wahl der Timerart beim Schnellstart, Theme-Namen innerhalb der Auswahlfelder (320 bis 1024 px), Grafiken der Bühne vollständig im Bild, alle acht Themes mit allen Anzeigen, Bühne in Hoch-, Quer- und Tabletformat, Töne und Wake Lock (nachgebildet), Sicherung, Grenzen.
+- **Timer:** Ablauf der Phasen aus der Uhr (Einheitentest mit 185 Prüfungen, mit Pause, Überspringen, +1 Minute), Editor mit Phasen, Wahl der Timerart beim Schnellstart, Theme-Namen innerhalb der Auswahlfelder (320 bis 1024 px), Landschaften der Bühne (alle Gegenstände auf dem Boden, vollständig im Bild und im richtigen Größenverhältnis, sieben Bildschirmgrößen, Drehen des Geräts), Kreis bleibt beim Ablaufen gleich groß, alle acht Themes mit allen Anzeigen, Bühne in Hoch-, Quer- und Tabletformat, Töne und Wake Lock (nachgebildet), Sicherung, Grenzen.
+- **QR-Code:** Codes aus kurzen, langen und sehr langen Links werden aus Bildschirmfotos (hell, dunkel, Handy, Tablet, Großansicht) wieder ausgelesen und verglichen, dazu Links ohne https, mit Umlauten und mit Text drumherum, falsche Eingaben und Offline-Betrieb.
+- **Notizen:** Stifteingabe mit Druck, Finger, Zoom, alle Werkzeuge, Text und Checklisten, Bilder, Seiten, PDF, Umzug in den Tresor und zurück, Sperre mitten im Schreiben, Passwortwechsel, Sicherung. Die Eingabe ist im Browser nachgebildet, ein echter Stift auf einem Android-Tablet wurde nicht geprüft.
 - **Altbestand:** Datenbank-Update von Version 3 auf 4 mit vorhandenen Daten und Wiederherstellen einer alten Sicherungsdatei mit dem Namen „Lehrertasche-Sicherung_…“.
 - **Noten:** Einrichten mit Passwortregeln, Fächer, Leistungen, Einzelnoten 1 bis 6 mit + und −, gewichtete Durchschnitte, Sperren und Entsperren, Wartezeit nach Fehlversuchen, automatische Sperre, Passwort ändern, Sicherung nur mit Passwort, Wiederherstellung (gleiches Gerät, neues Gerät, Konflikt), Löschen. Im Speicher des Browsers liegt nachweislich nur Geheimtext, keine Namen von Fächern oder Leistungen und keine Noten.
 

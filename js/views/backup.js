@@ -101,7 +101,7 @@ export async function openBackupSheet({ onChanged = () => {} } = {}) {
     field('Passwort wiederholen', pw2),
     h('label', { class: 'check-row', for: 'bk-show' }, showBox, h('span', {}, 'Passwort anzeigen')),
     h('p', { class: 'hint bk-warn' }, 'Das Passwort wird nirgends gespeichert und lässt sich nicht zurücksetzen. Ohne Passwort ist die Sicherung für immer unlesbar. Notiere es dir an einem sicheren Ort.'));
-  const plainHint = h('p', { class: 'hint bk-warn' }, 'Ohne Passwort kann jeder, der die Datei hat, alle Namen und Beobachtungen lesen.');
+  const plainHint = h('p', { class: 'hint bk-warn' }, 'Ohne Passwort kann jeder, der die Datei hat, alle Namen, Beobachtungen und Notizen lesen.');
   const syncEnc = () => { pwBlock.hidden = !encBox.checked; plainHint.hidden = encBox.checked; };
   encBox.addEventListener('change', syncEnc);
   syncEnc();
@@ -153,16 +153,18 @@ export async function openBackupSheet({ onChanged = () => {} } = {}) {
       const data = validateBackup(raw);
       const vaultPlan = await planVaultRestore(data.vault);
       const gradeClasses = vaultPlan.records.filter((r) => r.id.startsWith('class:')).length;
+      const secretNotes = vaultPlan.records.filter((r) => r.id.startsWith('nhead:')).length;
+      const noteTotal = data.notes.filter((r) => r.id.startsWith('nhead:')).length;
       const gradeNote = {
-        restore: `Sie enthält außerdem verschlüsselte Noten (${plural(gradeClasses, 'Klasse', 'Klassen')}). Zum Lesen brauchst du das Notenpasswort, das beim Anlegen galt.`,
-        same: `Sie enthält außerdem verschlüsselte Noten (${plural(gradeClasses, 'Klasse', 'Klassen')}) aus dem Notentresor dieses Geräts. Die Noten der Klassen in der Sicherung werden mit der Sicherung abgeglichen.`,
-        conflict: 'Sie enthält Noten aus einem anderen Notentresor. Auf diesem Gerät gibt es schon einen, deshalb werden diese Noten NICHT übernommen. Möchtest du sie übernehmen, lösche zuerst den Notentresor auf diesem Gerät (Noten, Zahnrad).',
+        restore: `Sie enthält außerdem verschlüsselte Noten (${plural(gradeClasses, 'Klasse', 'Klassen')}) und ${plural(secretNotes, 'vertrauliche Notiz', 'vertrauliche Notizen')}. Zum Lesen brauchst du das Notenpasswort, das beim Anlegen galt.`,
+        same: `Sie enthält außerdem verschlüsselte Noten (${plural(gradeClasses, 'Klasse', 'Klassen')}) und ${plural(secretNotes, 'vertrauliche Notiz', 'vertrauliche Notizen')} aus dem Notentresor dieses Geräts. Beides wird mit der Sicherung abgeglichen.`,
+        conflict: 'Sie enthält Noten oder vertrauliche Notizen aus einem anderen Notentresor. Auf diesem Gerät gibt es schon einen, deshalb werden sie NICHT übernommen. Möchtest du sie übernehmen, lösche zuerst den Notentresor auf diesem Gerät (Noten, Zahnrad).',
         none: '',
       }[vaultPlan.mode];
       const ok = await confirmDialog({
         title: 'Sicherung wiederherstellen?',
         message: [
-          `Die Datei enthält ${plural(data.classes.length, 'Klasse', 'Klassen')}, ${plural(data.students.length, 'Kind', 'Kinder')}, ${plural(data.observations.length, 'Beobachtung', 'Beobachtungen')}, ${plural(data.events.length, 'Termin', 'Termine')} und ${plural(data.tasks.length, 'Aufgabe', 'Aufgaben')}.`,
+          `Die Datei enthält ${plural(data.classes.length, 'Klasse', 'Klassen')}, ${plural(data.students.length, 'Kind', 'Kinder')}, ${plural(data.observations.length, 'Beobachtung', 'Beobachtungen')}, ${plural(data.events.length, 'Termin', 'Termine')}, ${plural(data.tasks.length, 'Aufgabe', 'Aufgaben')} und ${plural(noteTotal, 'Notiz', 'Notizen')}.`,
           gradeNote,
           'Vorhandene Daten bleiben erhalten. Einträge, die in beiden vorkommen, werden mit der Sicherung abgeglichen.',
         ].filter(Boolean),
@@ -199,11 +201,12 @@ export async function openBackupSheet({ onChanged = () => {} } = {}) {
 export function openPrivacySheet() {
   const sh = openSheet({ title: 'Datenschutz' });
   sh.body.append(
-    h('p', { class: 'dialog-text' }, 'Namen, Beobachtungen, Abgabelisten, Termine und Aufgaben werden ausschließlich im Speicher dieses Geräts abgelegt. Die App sendet nichts an einen Server und nutzt weder Tracking noch Cookies.'),
+    h('p', { class: 'dialog-text' }, 'Namen, Beobachtungen, Abgabelisten, Termine, Aufgaben und Notizen werden ausschließlich im Speicher dieses Geräts abgelegt. Die App sendet nichts an einen Server und nutzt weder Tracking noch Cookies.'),
     h('p', { class: 'dialog-text' }, 'Auf GitHub liegt nur der Programmcode, keine Daten von Kindern.'),
     h('p', { class: 'dialog-text' }, 'Namen von Schülerinnen und Schülern sind personenbezogene Daten. Klär mit deiner Schulleitung oder dem Datenschutzbeauftragten, ob du sie auf diesem Gerät speichern darfst. Vornamen oder Kürzel genügen für die App.'),
     h('p', { class: 'dialog-text' }, 'Sicherungsdateien kannst du mit einem Passwort verschlüsseln (empfohlen). Das Passwort wird nirgends gespeichert und lässt sich nicht zurücksetzen.'),
     h('p', { class: 'dialog-text' }, 'Noten liegen nur verschlüsselt im Speicher (Notentresor mit eigenem Passwort, AES-256). Sie erscheinen weder im Widget noch in Mitteilungen, Kalenderdateien oder PDF-Ausdrucken. Sicherungen mit Noten sind immer passwortgeschützt.'),
+    h('p', { class: 'dialog-text' }, 'Notizen, die du als vertraulich markierst, liegen verschlüsselt im selben Tresor wie die Noten und öffnen sich mit dem Notenpasswort. Alle anderen Notizen sind nicht verschlüsselt. Für Gespräche über einzelne Kinder empfiehlt sich „Vertraulich“.'),
     h('p', { class: 'dialog-text' }, 'Wenn du den Browserspeicher löschst oder das Gerät zurücksetzt, sind die Daten weg. Erstelle deshalb regelmäßig eine Sicherung.'),
   );
   sh.setActions(h('button', { class: 'btn primary', type: 'button', onclick: () => sh.close() }, 'Verstanden'));

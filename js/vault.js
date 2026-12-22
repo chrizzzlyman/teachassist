@@ -1,4 +1,4 @@
-// Notentresor: Noten werden nur verschlüsselt gespeichert und sind nur mit dem Notenpasswort lesbar.
+// Notentresor: Noten und vertrauliche Notizen werden nur verschlüsselt gespeichert und sind nur mit dem Notenpasswort lesbar.
 //
 // Verfahren (Web Crypto, läuft ganz auf dem Gerät):
 //  - Schlüssel: PBKDF2-HMAC-SHA256 aus Passwort und zufälligem Salt (600 000 Runden) -> AES-256-GCM.
@@ -28,6 +28,7 @@ const ITER_MAX = 2000000;
 const CHECK_TEXT = 'lehrertasche-notentresor';
 const META_ID = 'meta';
 const CLASS_PREFIX = 'class:';
+const NOTE_ID = /^(note|nhead|nimg):[\w-]{1,64}$/; // vertrauliche Notizen: Inhalt, Angaben für die Übersicht, Bilder (siehe note-store.js)
 const FAILS = 'vault:fails';
 const AUTOLOCK = 'vault:autolock';
 const FREE_ATTEMPTS = 5;
@@ -44,13 +45,14 @@ export class VaultError extends Error {
   }
 }
 
-/** Ereignisse: 'lock' (Schlüssel verworfen), 'unlock'. */
+/** Ereignisse: 'beforelock' (letzte Gelegenheit zum Speichern), 'lock' (Schlüssel verworfen), 'unlock'. */
 export const vaultEvents = new EventTarget();
 
 let key = null; // CryptoKey, nicht exportierbar
 const cache = new Map(); // Klassen-ID -> Notendaten im Klartext (nur solange entsperrt)
 let deadline = 0;
 let autoMs = DEFAULT_AUTOLOCK * 60000;
+let minIdleMs = 0; // solange eine vertrauliche Notiz offen ist, sperrt der Tresor nicht mitten im Gespräch
 let timer = null;
 let writeChain = Promise.resolve();
 
@@ -124,7 +126,13 @@ export async function classesWithGrades() {
 
 /** Verlängert die Zeit bis zur automatischen Sperre. */
 export function touch() {
-  if (key) deadline = Date.now() + autoMs;
+  if (key) deadline = Date.now() + Math.max(autoMs, minIdleMs);
+}
+
+/** Mindestzeit ohne Eingabe bis zur Sperre (Minuten), 0 hebt sie wieder auf. */
+export function setMinIdle(minutes) {
+  minIdleMs = minutes * 60000;
+  touch();
 }
 
 function checkIdle() {
@@ -139,6 +147,7 @@ function startTimer() {
 /** Verwirft den Schlüssel und alle entschlüsselten Daten. */
 export function lock() {
   const was = key !== null;
+  if (was) vaultEvents.dispatchEvent(new Event('beforelock'));
   key = null;
   cache.clear();
   clearInterval(timer);
@@ -263,6 +272,32 @@ export function saveClass(classId, data) {
   return job;
 }
 
+// ---------------------------------------------------------------- Vertrauliche Notizen
+
+export const isNoteId = (id) => typeof id === 'string' && NOTE_ID.test(id);
+
+/** Entschlüsselt einen Datensatz (JSON). null, wenn es ihn nicht gibt. */
+export async function openRecord(rec) {
+  return JSON.parse(await open(needKey(), rec.id, rec));
+}
+
+/**
+ * Verschlüsselt mehrere Datensätze [{ id, value }] und übergibt sie an write(records). Der Schlüssel wird sofort
+ * beim Aufruf festgehalten, ein Speichern kurz vor der Sperre läuft also noch zu Ende.
+ */
+export function sealRecords(list, write) {
+  const k = needKey();
+  const plain = list.map((r) => [r.id, JSON.stringify(r.value)]);
+  const job = writeChain.then(async () => {
+    const out = [];
+    for (const [id, text] of plain) out.push({ id, v: 1, ...(await seal(k, id, text)) });
+    if (out.some((r) => r.data.length > MAX_BLOB_CHARS)) throw new VaultError('format', 'Die Notiz ist zu groß. Lege für weitere Seiten eine neue Notiz an.');
+    await write(out);
+  });
+  writeChain = job.catch(() => {});
+  return job;
+}
+
 /** Löscht die Noten einer Klasse. */
 export async function deleteClassGrades(classId) {
   cache.delete(classId);
@@ -277,21 +312,21 @@ export async function changePassword(oldPassword, newPassword) {
   if (!meta) throw new VaultError('missing', 'Es gibt noch keinen Notentresor.');
   const oldKey = await deriveKey(String(oldPassword), fromB64(meta.salt), Number(meta.iter));
   if ((await open(oldKey, META_ID, meta).catch(() => '')) !== CHECK_TEXT) throw new VaultError('password', 'Das aktuelle Passwort stimmt nicht.');
-  const records = (await db.getAll('vault')).filter((r) => r.id.startsWith(CLASS_PREFIX));
+  await writeChain; // laufende Speichervorgänge abwarten, bevor gelesen wird
+  const records = (await db.getAll('vault')).filter((r) => r.id !== META_ID); // Noten und vertrauliche Notizen
   const plain = [];
   for (const r of records) plain.push([r.id, await open(oldKey, r.id, r)]);
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const newKey = await deriveKey(newPassword, salt, ITERATIONS);
   const ops = [{ store: 'vault', put: { id: META_ID, v: 1, kdf: 'PBKDF2-SHA256', iter: ITERATIONS, salt: toB64(salt), ...(await seal(newKey, META_ID, CHECK_TEXT)) } }];
   for (const [id, text] of plain) ops.push({ store: 'vault', put: { id, v: 1, ...(await seal(newKey, id, text)) } });
-  await writeChain; // laufende Speichervorgänge abwarten
   await db.batch(ops);
   cache.clear();
   key = newKey;
   touch();
 }
 
-/** Löscht den ganzen Notentresor (alle Noten aller Klassen, Passwort). Nicht rückgängig zu machen. */
+/** Löscht den ganzen Notentresor (alle Noten aller Klassen, vertrauliche Notizen, Passwort). Nicht rückgängig zu machen. */
 export async function removeVault() {
   lock();
   const all = await db.getAll('vault');
@@ -314,7 +349,7 @@ export function cleanVaultRecords(list) {
       if (okRec(r) && typeof r.salt === 'string' && r.salt.length === 24 && B64_RE.test(r.salt) && Number(r.iter) >= ITER_MIN && Number(r.iter) <= ITER_MAX) {
         out.push({ id: META_ID, v: 1, kdf: 'PBKDF2-SHA256', iter: Number(r.iter), salt: r.salt, iv: r.iv, data: r.data });
       }
-    } else if (r.id.startsWith(CLASS_PREFIX) && r.id.length > CLASS_PREFIX.length && r.id.length <= 80 && okRec(r)) {
+    } else if (((r.id.startsWith(CLASS_PREFIX) && r.id.length > CLASS_PREFIX.length && r.id.length <= 80) || isNoteId(r.id)) && okRec(r)) {
       out.push({ id: r.id, v: 1, iv: r.iv, data: r.data });
     }
   }

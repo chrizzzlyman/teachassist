@@ -1,8 +1,9 @@
-// Auswertung: Tabelle aller Kinder × Schwerpunkte mit Zählern und Tendenz (ohne Notenvorschlag).
+// Auswertung der Kopfnoten: Tabelle aller Kinder × Schwerpunkte mit Zählern und Tendenz (ohne Notenvorschlag).
+// Darunter sind die vergessenen Hausaufgaben je Kind mit Datum aufgelistet (gleicher Zeitraum wie die Tabelle).
 
-import { h, clear, plural } from '../util.js';
+import { h, clear, plural, deWeekdayDate } from '../util.js';
 import { MATRIX_CATEGORIES, MATRIX_ASPECTS, EXTRA_ASPECT, CATEGORIES, aspectsOf } from '../aspects.js';
-import { S, ALL, getCount, sumCounts, homeworkStats } from '../state.js';
+import { S, ALL, getCount, sumCounts, getPeriod, homeworkStats, homeworkEntries } from '../state.js';
 import { icon } from '../ui.js';
 import { openChildSheet } from './child.js';
 import { openExportSheet } from './exporter.js';
@@ -13,6 +14,7 @@ export function renderEvaluate(app) {
   let sort = 'name';
 
   const wrap = h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-label': 'Auswertungstabelle, horizontal und vertikal scrollbar' });
+  const hwBox = h('section', { class: 'eval-hw', 'aria-labelledby': 'eval-hw-title' });
   const summary = h('p', { class: 'hint', 'aria-live': 'polite' });
 
   const periodSelect = h(
@@ -55,6 +57,32 @@ export function renderEvaluate(app) {
     return td;
   }
 
+  /** Auflistung der vergessenen Hausaufgaben: je Kind alle Einträge, der neueste zuerst. */
+  function renderHomework() {
+    const rows = S.students
+      .map((s) => ({ s, list: homeworkEntries(s.id, periodId).sort((a, b) => b.ts - a.ts) }))
+      .filter((r) => r.list.length);
+    const total = rows.reduce((n, r) => n + r.list.length, 0);
+    const open = rows.reduce((n, r) => n + r.list.filter((o) => !o.doneTs).length, 0);
+    const entry = (o) => h('li', { class: o.doneTs ? 'done' : 'open' },
+      h('span', { class: 'eval-hw-date' }, deWeekdayDate(o.ts)),
+      h('span', { class: `hw-status ${o.doneTs ? 'done' : 'open'}` }, o.doneTs ? `nachgeholt am ${deWeekdayDate(o.doneTs)}` : 'noch offen'),
+      periodId === ALL && getPeriod(o.periodId) ? h('span', { class: 'eval-hw-note' }, getPeriod(o.periodId).name) : null,
+      o.note ? h('span', { class: 'eval-hw-note' }, o.note) : null);
+    hwBox.replaceChildren(
+      h('h2', { id: 'eval-hw-title' }, 'Vergessene Hausaufgaben'),
+      h('p', { class: 'hint' }, total
+        ? `${total} vergessen, davon ${open} noch offen. ${rows.length} von ${plural(S.students.length, 'Kind', 'Kindern')} betroffen.`
+        : 'Keine vergessenen Hausaufgaben in diesem Zeitraum.'),
+    );
+    if (!total) return;
+    hwBox.append(h('ul', { class: 'eval-hw-list' }, rows.map(({ s, list }) => h('li', { class: 'eval-hw-kid' },
+      h('div', { class: 'eval-hw-head' },
+        h('button', { class: 'name-link', type: 'button', onclick: () => openChildSheet(s.id, { periodId, onChange: renderTable }) }, s.name),
+        h('span', { class: 'eval-hw-count', 'aria-label': `${list.length} Mal vergessen` }, `${list.length}×`)),
+      h('ul', { class: 'eval-hw-entries' }, list.map(entry))))));
+  }
+
   function renderTable() {
     const rows = S.students.map((s) => ({ s, tot: sumCounts(s.id, periodId) }));
     if (sort === 'least') rows.sort((a, b) => a.tot[0] + a.tot[1] - (b.tot[0] + b.tot[1]));
@@ -89,14 +117,15 @@ export function renderEvaluate(app) {
     const observed = rows.filter((r) => r.tot[0] + r.tot[1] > 0).length;
     const openTotal = S.students.reduce((n, st) => n + homeworkStats(st.id, periodId).open, 0);
     summary.textContent = `${observed} von ${plural(rows.length, 'Kind', 'Kindern')} mit Beobachtungen.${openTotal ? ` ${plural(openTotal, 'Hausaufgabe', 'Hausaufgaben')} noch offen.` : ''}`;
+    renderHomework();
   }
 
   clear(app);
   app.append(
     h('div', { class: 'sticky-head' },
       h('header', { class: 'topbar' },
-        h('a', { class: 'icon-btn', href: `#/c/${cls.id}`, 'aria-label': 'Zurück zum Unterricht' }, icon('back')),
-        h('div', { class: 'title-block' }, h('h1', { class: 'title' }, 'Auswertung'), h('span', { class: 'subtitle' }, cls.name)),
+        h('a', { class: 'icon-btn', href: `#/c/${cls.id}`, 'aria-label': 'Zurück zu den Kopfnoten' }, icon('back')),
+        h('div', { class: 'title-block' }, h('h1', { class: 'title' }, 'Auswertung'), h('span', { class: 'subtitle' }, `Kopfnoten, ${cls.name}`)),
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Als PDF herunterladen', onclick: () => openExportSheet({ periodId }) }, icon('download')),
       ),
     ),
@@ -105,7 +134,8 @@ export function renderEvaluate(app) {
       summary,
       wrap,
       h('p', { class: 'hint legend' },
-        h('span', { class: 'sgn plus' }, 'Grün'), ' zählt positive, ', h('span', { class: 'sgn minus' }, 'Rot'), ' negative Beobachtungen. Der Balken zeigt den Anteil der positiven. Die Spalte Hausaufgaben zählt vergessene Hausaufgaben, darunter steht, wie viele davon noch offen sind. Sie fließt nicht in „Gesamt“ ein. Die Zahlen dokumentieren Beobachtungen und ersetzen nicht die Bewertung nach den Bewertungsmatrizen.'),
+        h('span', { class: 'sgn plus' }, 'Grün'), ' zählt positive, ', h('span', { class: 'sgn minus' }, 'Rot'), ' negative Beobachtungen. Der Balken zeigt den Anteil der positiven. Die Spalte Hausaufgaben zählt vergessene Hausaufgaben, darunter steht, wie viele davon noch offen sind. Mit Datum stehen sie unten in der Liste. Die Spalte fließt nicht in „Gesamt“ ein. Die Zahlen dokumentieren Beobachtungen und ersetzen nicht die Bewertung nach den Bewertungsmatrizen.'),
+      hwBox,
     ),
   );
   renderControls();

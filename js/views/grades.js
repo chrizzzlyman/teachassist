@@ -136,7 +136,7 @@ function setupView(app) {
         field('Notenpasswort', pw, `Mindestens ${vault.MIN_PASSWORD_LEN} Zeichen. Ein Satz aus mehreren Wörtern ist sicher und leicht zu merken.`),
         field('Passwort wiederholen', pw2),
         h('label', { class: 'check-row', for: 'gr-show' }, show, h('span', {}, 'Passwort anzeigen')),
-        h('p', { class: 'hint bk-warn' }, 'Das Passwort wird nirgends gespeichert und lässt sich nicht zurücksetzen. Wenn du es vergisst, sind alle Noten für immer verloren. Es gibt keine Hintertür, auch nicht für mich oder den Anbieter. Notiere es dir an einem sicheren Ort.'),
+        h('p', { class: 'hint bk-warn' }, 'Das Passwort wird nirgends gespeichert und lässt sich nicht zurücksetzen. Wenn du es vergisst, sind alle Noten und vertraulichen Notizen für immer verloren. Es gibt keine Hintertür, auch nicht für mich oder den Anbieter. Notiere es dir an einem sicheren Ort.'),
         h('label', { class: 'check-row top', for: 'gr-ack' }, ack, h('span', {}, 'Ich habe verstanden: Ohne dieses Passwort gibt es keine Wiederherstellung der Noten.')),
         err,
         go)),
@@ -204,7 +204,7 @@ function forgotSheet(app) {
   const sh = openSheet({ title: 'Passwort vergessen?', size: 'small' });
   sh.body.append(
     h('p', { class: 'dialog-text' }, 'Das Notenpasswort lässt sich nicht zurücksetzen. Die Noten sind verschlüsselt, ohne das Passwort kann sie niemand lesen.'),
-    h('p', { class: 'dialog-text' }, 'Wenn du eine Sicherung hast, die du mit einem früheren Passwort angelegt hast, brauchst du dieses frühere Passwort. Sonst bleibt nur, den Notentresor zu löschen und neu zu beginnen. Beobachtungen, Hausaufgaben, Termine und alles andere in der App bleiben dabei erhalten.'),
+    h('p', { class: 'dialog-text' }, 'Wenn du eine Sicherung hast, die du mit einem früheren Passwort angelegt hast, brauchst du dieses frühere Passwort. Sonst bleibt nur, den Notentresor zu löschen und neu zu beginnen. Damit gehen auch die vertraulichen Notizen verloren. Beobachtungen, Hausaufgaben, Termine, normale Notizen und alles andere in der App bleiben erhalten.'),
   );
   sh.setActions(
     h('button', { class: 'btn', type: 'button', onclick: () => sh.close() }, 'Zurück'),
@@ -216,7 +216,7 @@ function forgotSheet(app) {
 async function deleteVaultFlow() {
   const sure = await confirmDialog({
     title: 'Notentresor löschen?',
-    message: ['Alle Noten aller Klassen und das Notenpasswort werden gelöscht. Das lässt sich nicht rückgängig machen.', 'Die übrigen Daten der App bleiben erhalten.'],
+    message: ['Alle Noten aller Klassen, alle vertraulichen Notizen und das Notenpasswort werden gelöscht. Das lässt sich nicht rückgängig machen.', 'Die übrigen Daten der App bleiben erhalten.'],
     confirmLabel: 'Weiter',
     danger: true,
   });
@@ -226,7 +226,7 @@ async function deleteVaultFlow() {
     const sh = openSheet({ title: 'Zur Sicherheit', size: 'small', onClose: () => resolve(done) });
     const input = h('input', { type: 'text', id: 'gr-del', autocomplete: 'off', autocapitalize: 'characters', spellcheck: false });
     const err = h('div');
-    sh.body.append(h('p', { class: 'dialog-text' }, 'Tippe LÖSCHEN, um alle Noten endgültig zu löschen.'), field('Bestätigung', input), err);
+    sh.body.append(h('p', { class: 'dialog-text' }, 'Tippe LÖSCHEN, um alle Noten und vertraulichen Notizen endgültig zu löschen.'), field('Bestätigung', input), err);
     sh.setActions(
       h('button', { class: 'btn', type: 'button', onclick: () => sh.close() }, 'Abbrechen'),
       h('button', {
