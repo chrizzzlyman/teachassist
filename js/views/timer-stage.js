@@ -44,13 +44,16 @@ const buzzPattern = (p) => { try { if (navigator.vibrate) navigator.vibrate(p); 
 const NS_POINT = (r, deg) => [100 + r * Math.sin((deg * Math.PI) / 180), 100 - r * Math.cos((deg * Math.PI) / 180)];
 const f2 = (x) => x.toFixed(2);
 
-/** Kreisausschnitt von deg1 bis deg2 (Grad ab 12 Uhr, im Uhrzeigersinn), in zwei Hälften, damit auch ein ganzer Kreis geht. */
+/**
+ * Kreisausschnitt von deg1 bis deg2 (Grad ab 12 Uhr, im Uhrzeigersinn).
+ * Der Bogen wird an festen Stellen (alle 30 Grad) geteilt und genau gerechnet. Bei fast halben Kreisen und gerundeten
+ * Endpunkten verschiebt der Browser sonst den Mittelpunkt des Bogens, und die Scheibe pulsiert beim Ablaufen.
+ */
 function wedge(deg1, deg2, r = 92) {
-  const mid = (deg1 + deg2) / 2;
-  const [x1, y1] = NS_POINT(r, deg1);
-  const [xm, ym] = NS_POINT(r, mid);
-  const [x2, y2] = NS_POINT(r, deg2);
-  return `M100 100 L${f2(x1)} ${f2(y1)} A${r} ${r} 0 0 1 ${f2(xm)} ${f2(ym)} A${r} ${r} 0 0 1 ${f2(x2)} ${f2(y2)} Z`;
+  const at = (deg) => NS_POINT(r, deg).map((v) => v.toFixed(4)).join(' ');
+  let d = `M100 100 L${at(deg1)}`;
+  for (let stop = (Math.floor(deg1 / 30) + 1) * 30; stop < deg2 - 1e-6; stop += 30) d += ` A${r} ${r} 0 0 1 ${at(stop)}`;
+  return `${d} A${r} ${r} 0 0 1 ${at(deg2)} Z`;
 }
 
 const GLASS = 'M20 10 H100 C100 52 66 76 64 100 C66 124 100 148 100 190 H20 C20 148 54 124 56 100 C54 76 20 52 20 10 Z';
@@ -133,9 +136,8 @@ export function openTimerStage(timer, { onClose = null } = {}) {
     sh.el.dataset.mode = theme.mode;
   }
   theme.palette.forEach((c, i) => sh.el.style.setProperty(`--p${i}`, c));
-  const scenery = decoration(theme.deco);
-  for (const node of scenery) sh.el.append(node);
-  if (scenery.length) sh.el.classList.add('has-props');
+  const scenery = decoration(theme.deco, sh.el);
+  if (scenery) sh.el.classList.add('has-props');
 
   // Bildschirm anlassen, solange der Timer läuft (wo der Browser das erlaubt)
   let wake = null;
@@ -247,6 +249,7 @@ export function openTimerStage(timer, { onClose = null } = {}) {
   function stop() {
     if (timerId) clearInterval(timerId);
     timerId = null;
+    if (scenery) scenery.stop();
     document.removeEventListener('visibilitychange', onVisible);
     if (wake) { try { wake.release(); } catch { /* schon frei */ } wake = null; }
   }

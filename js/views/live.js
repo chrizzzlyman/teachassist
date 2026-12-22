@@ -1,37 +1,42 @@
-// Unterrichtsansicht: Fokus-Modus. Zwei getrennte Reiter:
+// Unterrichtsansicht: Fokus-Modus. Zwei getrennte Bereiche mit eigener Adresse, Farbe und Kachel im Startmenü:
 //   Kopfnoten     Mitarbeit und Verhalten, oben der Schwerpunkt, bei jedem Kind ein + und ein −
 //   Hausaufgaben  jedes Kind hat zwei Buttons: ✓ nachgeholt (hakt die älteste offene ab) und Vergessen
 // Die Strichlisten zeigen in den Hausaufgaben links nachgeholte (grün) und rechts offene (rot).
 
 import { h, clear } from '../util.js';
-import { MATRIX_CATEGORIES, DEFAULT_FOCUS, ASPECT_BY_KEY, aspectsOf } from '../aspects.js';
+import { MATRIX_CATEGORIES, ASPECT_BY_KEY, aspectsOf } from '../aspects.js';
 import {
   S, getCount, getPeriod, getStudent, setFocus, addObservation, removeObservation, periodRangeText, isOutsidePeriod,
-  homeworkStats, openHomeworkCount, completeOldestOpen, setHomeworkDone, HW,
+  homeworkStats, openHomeworkCount, completeOldestOpen, setHomeworkDone,
 } from '../state.js';
-import { icon, tally, toast, openSheet, buzz, setArea } from '../ui.js';
+import { icon, tally, toast, openSheet, buzz } from '../ui.js';
 import { openChildSheet } from './child.js';
 import { openPeriodPicker, openPeriodForm } from './periods.js';
 import { openExportSheet } from './exporter.js';
 import { backFromClass, setOrigin } from '../nav.js';
 
+/** Zeichnet den Bereich, zu dem der gewählte Schwerpunkt gehört (app.js stellt ihn passend zur Adresse ein). */
 export function renderLive(app) {
   const cls = S.cls;
+  const hw = !!ASPECT_BY_KEY[S.ui.focus].extra; // Bereich Hausaufgaben, sonst Kopfnoten
   const cards = new Map(); // studentId -> { el, plus, minus, sr, btnPlus, btnMinus, plusText, minusText, name }
 
   // ------------------------------------------------------------ Kopf
   const pill = h('button', { class: 'period-pill', type: 'button', onclick: () => openPeriodPicker({ onChange: refreshAll }) });
   const back = backFromClass();
+  const openCount = h('span', { class: 'area-count' });
   const header = h('header', { class: 'topbar' },
     h('a', { class: 'icon-btn', href: back.href, 'aria-label': back.label }, icon('back')),
-    h('div', { class: 'title-block' }, h('h1', { class: 'title' }, cls.name), pill),
+    h('div', { class: 'title-block' },
+      h('span', { class: 'area-name' }, hw ? 'Hausaufgaben' : 'Kopfnoten', hw ? openCount : null),
+      h('h1', { class: 'title' }, cls.name),
+      pill),
     h('a', { class: 'icon-btn', href: `#/c/${cls.id}/abgabe`, 'aria-label': 'Abgabelisten', onclick: () => setOrigin(null) }, icon('clipboard')),
-    h('a', { class: 'icon-btn', href: `#/c/${cls.id}/auswertung`, 'aria-label': 'Auswertung' }, icon('chart')),
+    hw ? null : h('a', { class: 'icon-btn', href: `#/c/${cls.id}/auswertung`, 'aria-label': 'Auswertung' }, icon('chart')),
     h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Weitere Aktionen', onclick: openMenu }, icon('more')),
   );
 
   // ------------------------------------------------------------ Fokus
-  const reiter = h('div', { class: 'reiter', role: 'tablist', 'aria-label': 'Bereich der Klasse' });
   const tabs = h('div', { class: 'focus-tabs', role: 'group', 'aria-label': 'Mitarbeit oder Verhalten' });
   const chips = h('div', { class: 'focus-chips', role: 'group', 'aria-label': 'Schwerpunkt' });
   const hintPlus = h('p', { class: 'hint-box plus' });
@@ -41,18 +46,9 @@ export function renderLive(app) {
 
   function updateFocus() {
     const focus = ASPECT_BY_KEY[S.ui.focus];
-    const hw = !!focus.extra;
     panel.dataset.cat = focus.cat;
     sticky.dataset.cat = focus.cat;
-    // Reiter: Kopfnoten (Mitarbeit und Verhalten) und Hausaufgaben. Der Strich gleitet zum gewählten Reiter.
-    reiter.style.setProperty('--n', '2');
-    reiter.style.setProperty('--i', hw ? '1' : '0');
-    reiter.replaceChildren(
-      h('button', { class: 'reiter-tab', type: 'button', role: 'tab', 'aria-selected': String(!hw), onclick: () => chooseSection(false) }, 'Kopfnoten'),
-      h('button', { class: 'reiter-tab', type: 'button', role: 'tab', 'aria-selected': String(hw), onclick: () => chooseSection(true) },
-        'Hausaufgaben', h('span', { class: 'tab-badge' })),
-    );
-    // Unter "Kopfnoten": Umschalter Mitarbeit / Verhalten. Der weiße Schieber gleitet zur Stelle des gewählten Bereichs.
+    // Kopfnoten: Umschalter Mitarbeit / Verhalten. Der weiße Schieber gleitet zur Stelle des gewählten Bereichs.
     tabs.hidden = hw;
     tabs.style.setProperty('--n', String(MATRIX_CATEGORIES.length));
     tabs.style.setProperty('--i', String(Math.max(0, MATRIX_CATEGORIES.findIndex((c) => c.key === focus.cat))));
@@ -65,12 +61,10 @@ export function renderLive(app) {
           onclick: () => chooseFocus(S.ui.lastFocus[c.key]),
         }, c.label)),
     );
-    refreshBadge();
     const sl = chips.scrollLeft;
     const list = aspectsOf(focus.cat);
     chips.hidden = list.length < 2; // ein einziger Schwerpunkt braucht keine Auswahl
     panel.hidden = tabs.hidden && chips.hidden;
-    if (coach) coach.hidden = hw; // der Hinweis erklärt + und −, im Reiter Hausaufgaben passt er nicht
     chips.replaceChildren(
       ...list.map((a) =>
         h('button', {
@@ -88,32 +82,18 @@ export function renderLive(app) {
     grid.classList.toggle('single', !!focus.single);
   }
 
-  /** Zahl der offenen Hausaufgaben (alle Zeiträume) am Reiter, damit man sie auch im Reiter Kopfnoten sieht. */
+  /** Hausaufgaben: Zahl der offenen in dieser Klasse (alle Zeiträume), oben in der Kopfzeile. */
   function refreshBadge() {
-    const badge = reiter.querySelector('.tab-badge');
-    if (!badge) return;
+    if (!hw) return;
     const n = openHomeworkCount();
-    badge.textContent = n > 99 ? '99+' : String(n);
-    badge.hidden = n === 0;
-    const tab = badge.closest('.reiter-tab');
-    tab.setAttribute('aria-label', n ? `Hausaufgaben, ${n} offen` : 'Hausaufgaben');
-  }
-
-  /** Wechselt zwischen den Reitern Kopfnoten und Hausaufgaben. */
-  function chooseSection(hw) {
-    const key = hw ? HW : S.ui.lastKopf || DEFAULT_FOCUS.mitarbeit;
-    if (key === S.ui.focus) return;
-    chooseFocus(key);
-    window.scrollTo(0, 0);
+    openCount.textContent = n ? `${n} offen` : 'nichts offen';
+    openCount.classList.toggle('some', n > 0);
   }
 
   function chooseFocus(key) {
     if (key === S.ui.focus) return;
     buzz(6);
     setFocus(key).catch(() => {});
-    setArea(ASPECT_BY_KEY[key].extra ? 'hausaufgaben' : 'kopfnoten');
-    // Die Adresse folgt dem Reiter, damit Neuladen und die Zurück-Taste im selben Reiter bleiben.
-    try { history.replaceState(null, '', `#/c/${cls.id}${ASPECT_BY_KEY[key].extra ? '/hausaufgaben' : ''}`); } catch { /* nicht überall erlaubt */ }
     updateFocus();
     refreshCards();
   }
@@ -170,7 +150,7 @@ export function renderLive(app) {
       c.plusText.textContent = '+';
       c.minusText.textContent = '−';
     }
-    c.name.setAttribute('aria-label', `${s.name}: alle Schwerpunkte öffnen`);
+    c.name.setAttribute('aria-label', hw ? `${s.name}: Hausaufgaben ansehen` : `${s.name}: alle Schwerpunkte öffnen`);
   }
 
   function refreshCards() {
@@ -330,7 +310,7 @@ export function renderLive(app) {
       return;
     }
     if (e.target.closest('button.kid-name')) {
-      openChildSheet(id, { onChange: () => { updateCard(id); refreshBadge(); } });
+      openChildSheet(id, { scope: hw ? 'hausaufgaben' : 'kopfnoten', onChange: () => { updateCard(id); refreshBadge(); } });
     }
   });
 
@@ -342,15 +322,16 @@ export function renderLive(app) {
     sh.body.append(
       h('div', { class: 'menu-list' },
         item('clipboard', 'Abgabelisten', 'Wer hat die Lernzielkontrolle abgegeben?', () => { sh.close(); location.hash = `#/c/${cls.id}/abgabe`; }),
-        item('chart', 'Auswertung ansehen', 'Zähler je Kind und Schwerpunkt', () => { sh.close(); location.hash = `#/c/${cls.id}/auswertung`; }),
-        item('download', 'Dokumentation als PDF', 'Klassenübersicht oder Bericht pro Kind', () => { sh.close(); openExportSheet(); }),
+        hw ? item('book', 'Hausaufgaben aller Klassen', 'Alle offenen, die älteste zuerst', () => { sh.close(); location.hash = '#/hausaufgaben'; }) : null,
+        hw ? null : item('chart', 'Auswertung ansehen', 'Zähler je Kind und Schwerpunkt, dazu die Hausaufgaben', () => { sh.close(); location.hash = `#/c/${cls.id}/auswertung`; }),
+        hw ? null : item('download', 'Dokumentation als PDF', 'Klassenübersicht oder Bericht pro Kind', () => { sh.close(); openExportSheet(); }),
         item('users', 'Kinder und Zeiträume verwalten', 'Namen ändern, Zeiträume anlegen', () => { sh.close(); location.hash = `#/c/${cls.id}/verwalten`; }),
       ),
     );
   }
 
   // ------------------------------------------------------------ Aufbau
-  const sticky = h('div', { class: 'sticky-head' }, header, reiter, panel);
+  const sticky = h('div', { class: 'sticky-head' }, header, panel);
   const main = h('main', { class: 'live-main' });
   clear(app);
   app.append(sticky, main);
@@ -359,12 +340,12 @@ export function renderLive(app) {
     main.append(
       h('section', { class: 'empty' },
         h('h2', {}, 'Diese Klasse hat noch keine Kinder'),
-        h('p', {}, 'Füge Namen hinzu, um mit dem Beobachten zu beginnen.'),
+        h('p', {}, hw ? 'Füge Namen hinzu, um vergessene Hausaufgaben einzutragen.' : 'Füge Namen hinzu, um mit dem Beobachten zu beginnen.'),
         h('a', { class: 'btn primary big', href: `#/c/${cls.id}/verwalten` }, 'Kinder hinzufügen')),
     );
   } else {
     main.append(hints); // die Erklärzeilen scrollen mit, damit die Kopfzeile schlank bleibt
-    if (!coachSeen()) {
+    if (!hw && !coachSeen()) { // der Hinweis erklärt + und −
       coach = h('div', { class: 'coach', role: 'note' },
         icon('observe', 20),
         h('p', {}, 'Tippe bei einem Kind auf + oder −. Ein Tipp auf den Namen öffnet die Einzelansicht.'),
@@ -375,5 +356,6 @@ export function renderLive(app) {
     buildCards();
   }
   updateFocus();
+  refreshBadge();
   refreshAll();
 }

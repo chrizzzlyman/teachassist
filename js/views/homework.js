@@ -46,7 +46,7 @@ export function homeworkOverview(rows, { onChanged = () => {}, limit = Infinity,
         h('div', { class: 'hw-main' },
           h('div', { class: 'hw-who' },
             h('span', { class: 'hw-name' }, row.student.name),
-            h('a', { class: 'hw-class', href: `#/c/${row.cls.id}` }, row.cls.name)),
+            h('a', { class: 'hw-class', href: `#/c/${row.cls.id}/hausaufgaben` }, row.cls.name)),
           h('div', { class: 'hw-meta' },
             h('span', { class: 'hw-when' }, `Vergessen am ${deLongDateTime(row.obs.ts)}`),
             h('span', { class: `hw-age${days >= OLD_DAYS ? ' old' : ''}` }, days >= OLD_DAYS ? `seit ${days} Tagen offen` : `offen, ${ageText(row.obs.ts)}`)),
@@ -118,7 +118,7 @@ export async function renderHomeworkPage(app, isCurrent = sameRoute()) {
     : null;
 
   clear(app);
-  app.append(header, h('main', { class: 'page' },
+  app.append(header, h('main', { class: 'page hw-page' },
     filterBox,
     homeworkOverview(filtered, { onChanged: rerender, emptyText: classes.length ? 'Alle Hausaufgaben sind nachgeholt.' : 'Lege zuerst eine Klasse an.' }),
     record,

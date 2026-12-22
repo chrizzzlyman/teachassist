@@ -14,6 +14,7 @@ import { taskRow } from './tasks.js';
 import { isLockEnabled } from '../lock.js';
 import { listEvents, listTasks, eventsOn, nextEvent, taskBucket, sortTasks, plan } from '../plan.js';
 import { todayStr, relativeDay, deLongDate, holidayName } from '../dates.js';
+import { countNotes } from '../note-store.js';
 import * as db from '../db.js';
 
 const BACKUP_REMINDER_DAYS = 14;
@@ -21,8 +22,8 @@ const HW_PREVIEW = 5; // so viele offene Hausaufgaben stehen direkt im Startmen�
 
 export async function renderStart(app, isCurrent = sameRoute()) {
   const here = location.hash;
-  const [classes, last, openHw, lzkSum, events, tasks, region, vaultSetUp] = await Promise.all([
-    listClasses(), lastBackupAt(), listOpenHomework(), summaryByClass(), listEvents(), listTasks(), db.metaGet('cal:region', 'de'), db.get('vault', 'meta'),
+  const [classes, last, openHw, lzkSum, events, tasks, region, vaultSetUp, noteCount] = await Promise.all([
+    listClasses(), lastBackupAt(), listOpenHomework(), summaryByClass(), listEvents(), listTasks(), db.metaGet('cal:region', 'de'), db.get('vault', 'meta'), countNotes(),
   ]);
   if (!isCurrent()) return;
   const active = await pickActiveClass(classes);
@@ -95,7 +96,9 @@ export async function renderStart(app, isCurrent = sameRoute()) {
     tile('calendar', '#/kalender', 'calendar', 'Kalender', nextText, !!(next && next.date === today)),
     tile('tasks', '#/aufgaben', 'tasks', 'Aufgaben',
       !open.length ? 'Nichts offen' : overdue ? `${open.length} offen, ${overdue} überfällig` : `${open.length} offen`, overdue > 0),
+    tile('notes', '#/notizen', 'notes', 'Notizen', noteCount ? plural(noteCount, 'Notiz', 'Notizen') : 'Schreiben mit Stift', false),
     tile('timer', '#/timer', 'timer', 'Timer', 'Phasen, Themes, Sanduhr', false),
+    tile('qr', '#/qr', 'qr', 'QR-Code', 'Link zum Einscannen', false),
     tile('settings', '#/einstellungen', 'settings', 'Einstellungen', stale ? 'Sicherung ist fällig' : 'Sicherung, Code, Noten, Anzeige', stale));
 
   app.append(
@@ -108,7 +111,7 @@ export async function renderStart(app, isCurrent = sameRoute()) {
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Erinnerungen', onclick: () => openRemindersSheet() }, icon('bell')),
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Sichern und wiederherstellen', onclick: () => openBackupSheet({ onChanged: rerender }) }, icon('download')),
     ),
-    h('main', { class: 'page' },
+    h('main', { class: 'page start-page' },
       stale
         ? h('div', { class: 'banner' },
             h('p', {}, last ? 'Deine letzte Sicherung ist älter als zwei Wochen.' : 'Du hast noch keine Sicherung erstellt.'),
@@ -133,7 +136,7 @@ export async function renderStart(app, isCurrent = sameRoute()) {
 let planHandler = null;
 
 /** Eine große Kachel. attention: der Status ist wichtig (z. B. es ist etwas offen). */
-const AREA_OF = { observe: 'kopfnoten', homework: 'hausaufgaben', handin: 'abgabe', grades: 'noten', groups: 'gruppen', calendar: 'kalender', tasks: 'aufgaben', timer: 'timer', settings: 'einstellungen' };
+const AREA_OF = { observe: 'kopfnoten', homework: 'hausaufgaben', handin: 'abgabe', grades: 'noten', groups: 'gruppen', calendar: 'kalender', tasks: 'aufgaben', notes: 'notizen', timer: 'timer', qr: 'qr', settings: 'einstellungen' };
 
 function tile(kind, href, iconName, title, status, attention = false, onGo = null) {
   return h('a', { class: `menu-tile ${kind} a-${AREA_OF[kind]}`, href, onclick: onGo ? () => onGo() : null },

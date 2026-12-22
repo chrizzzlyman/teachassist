@@ -6,9 +6,11 @@ import {
 } from '../state.js';
 import { icon, toast, confirmDialog, infoDialog } from '../ui.js';
 import { openPeriodForm } from './periods.js';
+import { backToSection } from '../nav.js';
 
 export function renderManage(app) {
   const cls = S.cls;
+  const back = backToSection(cls.id);
   const kidsBox = h('div');
   const periodsBox = h('div');
   const classTitle = h('h1', { class: 'title' }, cls.name);
@@ -201,11 +203,11 @@ export function renderManage(app) {
   app.append(
     h('div', { class: 'sticky-head' },
       h('header', { class: 'topbar' },
-        h('a', { class: 'icon-btn', href: `#/c/${cls.id}`, 'aria-label': 'Zurück zum Unterricht' }, icon('back')),
+        h('a', { class: 'icon-btn', href: back.href, 'aria-label': back.label }, icon('back')),
         h('div', { class: 'title-block' }, classTitle, h('span', { class: 'subtitle' }, 'Verwalten')),
       ),
     ),
-    h('main', { class: 'page' },
+    h('main', { class: 'page manage-page' },
       h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', {}, 'Name der Klasse')), nameInput),
       h('section', { class: 'panel' }, kidsBox),
       h('section', { class: 'panel' }, periodsBox),
