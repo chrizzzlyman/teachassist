@@ -7,6 +7,7 @@ import {
 import { icon, toast, confirmDialog, infoDialog } from '../ui.js';
 import { openPeriodForm } from './periods.js';
 import { backToSection } from '../nav.js';
+import { openGenderSheet } from './grade-sort.js';
 
 export function renderManage(app) {
   const cls = S.cls;
@@ -125,6 +126,7 @@ export function renderManage(app) {
             }, 'A bis Z sortieren')
           : null),
       S.students.length ? list : h('p', { class: 'hint' }, 'Noch keine Kinder.'),
+      S.students.length ? h('button', { class: 'btn', type: 'button', id: 'kids-gender', onclick: () => openGenderSheet({ classId: cls.id, className: S.cls.name }) }, icon('users', 18), 'Jungen und Mädchen zuordnen') : null,
       h('div', { class: 'add-box' }, addArea, addBtn),
     );
   }

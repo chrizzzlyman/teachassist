@@ -14,7 +14,9 @@ import { isLockEnabled, lockLength } from '../lock.js';
 import { isKeepOn, screenSupported } from '../screen.js';
 import { calSettings, remindLabel } from '../plan.js';
 import { STATES } from '../dates.js';
-import { getPlusMinus, setPlusMinus } from '../grade-prefs.js';
+import { getPlusMinus, setPlusMinus, getGradeSort } from '../grade-prefs.js';
+import { sortText } from '../grade-sort.js';
+import { openSortSheet } from './grade-sort.js';
 import { DEFAULT_STEP, STEPS } from '../grades.js';
 import { SCHEMES, getScheme, setScheme } from '../scheme.js';
 import { TILES, TILE_BY_KEY, getHiddenTiles } from '../tiles.js';
@@ -28,8 +30,8 @@ const decimal = (n) => String(n).replace('.', ',');
 
 export async function renderSettings(app, isCurrent = sameRoute()) {
   const here = location.hash;
-  const [last, plusMinus, stepRaw, auto, vaultSetUp, cal, hiddenTiles] = await Promise.all([
-    lastBackupAt(), getPlusMinus(), db.metaGet('grades:step', DEFAULT_STEP), vault.getAutoLock(), db.get('vault', 'meta'), calSettings(), getHiddenTiles(),
+  const [last, plusMinus, stepRaw, auto, vaultSetUp, cal, hiddenTiles, gradeSort] = await Promise.all([
+    lastBackupAt(), getPlusMinus(), db.metaGet('grades:step', DEFAULT_STEP), vault.getAutoLock(), db.get('vault', 'meta'), calSettings(), getHiddenTiles(), getGradeSort(),
   ]);
   if (!isCurrent()) return;
   const step = STEPS.includes(stepRaw) ? stepRaw : DEFAULT_STEP;
@@ -111,6 +113,7 @@ export async function renderSettings(app, isCurrent = sameRoute()) {
         row({ iconName: 'users', title: 'Klassen verwalten', status: 'Klassen anlegen, Namen und Zeiträume pflegen', href: '#/klassen', id: 'set-classes' })),
       group('noten', 'grades', 'Noten',
         pmRow,
+        row({ iconName: 'users', title: 'Namen sortieren', status: sortText(gradeSort), onclick: () => openSortSheet({ onClose: rerender }), id: 'set-sort' }),
         row({
           iconName: 'lock', title: 'Notenrechnung und Notentresor',
           status: `Plus und Minus ± ${decimal(step)} · sperrt nach ${auto} ${auto === 1 ? 'Minute' : 'Minuten'}${vaultSetUp ? '' : ' · noch nicht eingerichtet'}`,

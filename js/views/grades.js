@@ -1,7 +1,7 @@
 // Notenübersicht einer Klasse: Fächer, Leistungen, Einzelnoten und Durchschnitt.
 // Alles liegt im verschlüsselten Notentresor (siehe vault.js). Ohne Passwort wird hier nichts angezeigt.
 
-import { h, clear, plural, collator, androidBridge } from '../util.js';
+import { h, clear, plural, androidBridge } from '../util.js';
 import { icon, openSheet, field, errorText, toast, confirmDialog, closeAllOverlays, buzz, sameRoute } from '../ui.js';
 import { S } from '../state.js';
 import { backFromClass } from '../nav.js';
@@ -9,13 +9,15 @@ import * as db from '../db.js';
 import * as vault from '../vault.js';
 import {
   GRADES, BASE_GRADES, gradeLabel, TYPES, typeLabel, typeWeight, WEIGHTS, STEPS, DEFAULT_STEP, SUBJECT_PRESETS, subjectAverage, assessmentAverage,
-  formatAverage, newSubject, newAssessment, pruneStudents,
+  formatAverage, subjectFinal, setFinal, newSubject, newAssessment, pruneStudents,
 } from '../grades.js';
 import { deDate } from '../dates.js';
-import { getPlusMinus, setPlusMinus } from '../grade-prefs.js';
+import { getPlusMinus, setPlusMinus, getGradeSort } from '../grade-prefs.js';
+import { sortForGrades, groupTitle, isGender, DEFAULT_SORT } from '../grade-sort.js';
+import { sortControls, openGenderSheet } from './grade-sort.js';
 
 const STEP_KEY = 'grades:step';
-const ui = { classId: '', subject: '', auto: true, pm: true }; // pm: Plus und Minus erlaubt (Einstellung, siehe grade-prefs.js)
+const ui = { classId: '', subject: '', auto: true, pm: true, sort: DEFAULT_SORT }; // pm: Plus und Minus erlaubt (Einstellung, siehe grade-prefs.js)
 let lockHandler = null;
 let hiddenHandler = null;
 
@@ -48,7 +50,7 @@ export function leaveGrades() {
 
 // ---------------------------------------------------------------- Hilfen
 
-const orderedStudents = () => [...S.students].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || collator.compare(a.name, b.name));
+const orderedStudents = () => sortForGrades(S.students, ui.sort);
 const passwordInput = (id, label, autocomplete = 'new-password') => h('input', {
   type: 'password', id, autocomplete, autocapitalize: 'off', autocorrect: 'off', spellcheck: false, maxLength: vault.MAX_PASSWORD_LEN, 'aria-label': label,
 });
@@ -259,7 +261,8 @@ async function mainView(app, isCurrent) {
     return;
   }
   if (!isCurrent()) return;
-  const students = orderedStudents();
+  ui.sort = await getGradeSort();
+  let students = orderedStudents();
   const ids = students.map((s) => s.id);
   let step = await db.metaGet(STEP_KEY, DEFAULT_STEP);
   if (!STEPS.includes(step)) step = DEFAULT_STEP;
@@ -296,6 +299,7 @@ async function mainView(app, isCurrent) {
 
   function draw() {
     if (ui.subject && !subjectById(ui.subject)) ui.subject = '';
+    students = orderedStudents(); // Reihenfolge oder Zuordnung kann sich geändert haben
     drawChips();
     clear(content);
     if (!students.length) {
@@ -317,18 +321,86 @@ async function mainView(app, isCurrent) {
       h('button', { class: 'btn primary', type: 'button', onclick: () => addSubjectSheet() }, icon('plus', 18), 'Fach anlegen'));
   }
 
+  /** Durchschnitt und Endnote nebeneinander. Bei genau ,50 ist das Feld ein Knopf, mit dem man die Note festlegt. */
+  function avgWithGrade(subject, st) {
+    const avg = subjectAverage(subject, st.id, step);
+    const f = subjectFinal(subject, st.id, avg);
+    if (!f) return formatAverage(avg);
+    const num = h('span', { class: 'avg-num' }, formatAverage(avg));
+    if (!f.decide) return h('span', { class: 'avg-pair' }, num, h('span', { class: 'final', role: 'img', 'aria-label': `Endnote ${f.grade}` }, String(f.grade)));
+    return h('button', {
+      class: 'avg-pair decide-btn', type: 'button', 'data-s': st.id,
+      'aria-label': `${st.name}, ${subject.name}, Durchschnitt ${formatAverage(avg)}: ${f.chosen ? `Endnote ${f.chosen}, selbst festgelegt. Ändern` : `Endnote ${f.better} oder ${f.worse} festlegen`}`,
+      onclick: () => decideSheet(subject, st, avg, f),
+    }, num, f.chosen
+      ? h('span', { class: 'final chosen' }, String(f.chosen), icon('check', 15))
+      : h('span', { class: 'final decide' }, `${f.better}/${f.worse}`, h('b', {}, '!')));
+  }
+
+  /** Endnote bei ,50 festlegen. */
+  function decideSheet(subject, st, avg, f) {
+    const sh = openSheet({ title: st.name, subtitle: `${subject.name} · Durchschnitt ${formatAverage(avg)}`, size: 'small' });
+    const choose = async (grade) => {
+      const before = subject.finals;
+      buzz(10);
+      setFinal(subject, st.id, f.better, grade);
+      if (!(await save())) { subject.finals = before; return; }
+      sh.close();
+      draw();
+    };
+    sh.body.append(
+      h('p', { class: 'dialog-text' }, 'Der Durchschnitt liegt genau zwischen zwei Noten. Welche Endnote soll gelten?'),
+      h('div', { class: 'pick-grid decide-grid', role: 'group', 'aria-label': 'Endnote wählen' },
+        [f.better, f.worse].map((g) => h('button', { class: 'pick', type: 'button', 'data-g': String(g), 'aria-pressed': String(f.chosen === g), onclick: () => choose(g) }, String(g))),
+        f.chosen ? h('button', { class: 'pick none', type: 'button', onclick: () => choose(null) }, 'Wieder offen lassen') : null),
+      h('p', { class: 'hint' }, `Deine Wahl gilt, solange der Durchschnitt genau ${formatAverage(avg)} ist. Ändert er sich durch neue Noten, rechnet die App wieder selbst.`));
+    sh.setActions(h('button', { class: 'btn', type: 'button', onclick: () => sh.close() }, 'Abbrechen'));
+  }
+
+  /** Tabellenzeilen, beim Gruppieren mit Zwischenzeilen „Jungen“ und „Mädchen“. */
+  function kidRows(makeRow, columns) {
+    if (ui.sort.group === 'none') return students.map(makeRow);
+    const rows = [];
+    let last = null;
+    students.forEach((st, i) => {
+      const title = groupTitle(st);
+      if (title !== last) {
+        const n = students.filter((s) => groupTitle(s) === title).length;
+        rows.push(h('tr', { class: 'group-row' }, h('th', { class: 'name', scope: 'rowgroup' }, `${title} (${n})`), h('td', { colSpan: columns })));
+        last = title;
+      }
+      rows.push(makeRow(st, i));
+    });
+    return rows;
+  }
+
+  /** Hinweis, wenn nach Jungen und Mädchen sortiert wird, aber Zuordnungen fehlen. */
+  function genderHint() {
+    const open = ui.sort.group === 'none' ? 0 : students.filter((s) => !isGender(s.gender)).length;
+    return open ? h('div', { class: 'gender-hint' },
+      h('span', {}, `${plural(open, 'Kind ist', 'Kinder sind')} noch nicht als Junge oder Mädchen zugeordnet.`),
+      h('button', { class: 'btn small', type: 'button', onclick: () => openGenderSheet({ classId: cls.id, className: cls.name, onClose: redraw }) }, 'Zuordnen')) : null;
+  }
+
+  const redraw = () => { if (vault.isUnlocked() && content.isConnected) draw(); };
+
+  /** Hinweis unter der Tabelle, nur solange etwas offen ist. */
+  const decideNote = (subjects) => (subjects.some((s) => students.some((st) => { const f = subjectFinal(s, st.id, subjectAverage(s, st.id, step)); return f?.decide && !f.chosen; }))
+    ? ' Das Ausrufezeichen steht bei genau ,50: Tippe darauf und lege die Endnote fest.' : '');
+
   // ----- Übersicht: Kinder × Fächer
   function overviewTable() {
     const head = h('tr', {}, h('th', { class: 'name', scope: 'col' }, 'Name'),
       data.subjects.map((s) => h('th', { scope: 'col' }, h('button', { class: 'head-btn', type: 'button', onclick: () => { ui.subject = s.id; draw(); } }, s.name))));
-    const rows = students.map((st) => h('tr', {}, h('th', { class: 'name', scope: 'row' }, st.name),
+    const rows = kidRows((st) => h('tr', {}, h('th', { class: 'name', scope: 'row' }, st.name),
       data.subjects.map((s) => {
         const avg = subjectAverage(s, st.id, step);
-        return h('td', { class: `avg-cell${avg === null ? ' none' : ''}` }, formatAverage(avg));
-      })));
+        return h('td', { class: `avg-cell${avg === null ? ' none' : ''}` }, avgWithGrade(s, st));
+      })), data.subjects.length);
     return h('div', {},
+      genderHint(),
       h('div', { class: 'grade-wrap' }, h('table', { class: 'grade-table overview' }, h('thead', {}, head), h('tbody', {}, rows))),
-      h('p', { class: 'hint grade-note' }, 'Durchschnitt je Fach, gewichtet nach den Leistungen. Tippe auf ein Fach, um Noten einzutragen.'));
+      h('p', { class: 'hint grade-note' }, `Je Fach der gewichtete Durchschnitt und daneben die Endnote. Tippe auf ein Fach, um Noten einzutragen.${decideNote(data.subjects)}`));
   }
 
   // ----- Ein Fach: Kinder × Leistungen
@@ -340,8 +412,8 @@ async function mainView(app, isCurrent) {
           h('span', { class: 'ah-title' }, a.title),
           h('span', { class: 'ah-sub' }, `${typeLabel(a.type)}${a.date ? ` · ${deDate(a.date).slice(0, 6)}` : ''}`),
           h('span', { class: 'ah-weight' }, `×${String(a.weight).replace('.', ',')}`)))),
-      h('th', { class: 'avg', scope: 'col' }, 'Ø'));
-    const body = students.map((st, i) => h('tr', {},
+      h('th', { class: 'avg', scope: 'col' }, h('span', { class: 'avg-pair' }, h('span', { class: 'avg-num' }, 'Ø'), h('span', { class: 'final-head' }, 'Note'))));
+    const body = kidRows((st, i) => h('tr', {},
       h('th', { class: 'name', scope: 'row' }, st.name),
       subject.assessments.map((a) => {
         const g = a.grades[st.id];
@@ -351,12 +423,12 @@ async function mainView(app, isCurrent) {
           onclick: () => picker(subject, a, i),
         }, g ? gradeLabel(g) : '–'));
       }),
-      h('td', { class: 'avg' }, formatAverage(subjectAverage(subject, st.id, step)))));
+      h('td', { class: 'avg' }, avgWithGrade(subject, st))), subject.assessments.length + 1);
     const classAvg = subject.assessments.length
       ? h('tr', { class: 'foot' },
         h('th', { class: 'name', scope: 'row' }, 'Ø Klasse'),
         subject.assessments.map((a) => h('td', { class: 'avg-cell' }, formatAverage(assessmentAverage(a, ids, step)))),
-        h('td', { class: 'avg' }, formatAverage(classMean(subject))))
+        h('td', { class: 'avg' }, h('span', { class: 'avg-pair' }, h('span', { class: 'avg-num' }, formatAverage(classMean(subject))), h('span', { class: 'final-head' }))))
       : null;
     return h('div', {},
       h('div', { class: 'grade-bar' },
@@ -364,12 +436,13 @@ async function mainView(app, isCurrent) {
         h('div', { class: 'grade-bar-btns' },
           h('button', { class: 'btn small', type: 'button', onclick: () => subjectSheet(subject) }, icon('edit', 16), 'Fach'),
           h('button', { class: 'btn small primary', type: 'button', onclick: () => assessmentSheet(subject, null) }, icon('plus', 16), 'Leistung'))),
+      subject.assessments.length ? genderHint() : null,
       subject.assessments.length
         ? h('div', { class: 'grade-wrap' }, h('table', { class: 'grade-table' }, h('thead', {}, head), h('tbody', {}, body), classAvg ? h('tfoot', {}, classAvg) : null))
         : h('section', { class: 'empty' }, h('h2', {}, 'Noch keine Leistung'),
           h('p', {}, 'Lege eine Klassenarbeit, einen Test oder eine mündliche Note an. Jede Leistung hat ein Gewicht, das in den Durchschnitt eingeht.'),
           h('button', { class: 'btn primary', type: 'button', onclick: () => assessmentSheet(subject, null) }, icon('plus', 18), 'Leistung anlegen')),
-      subject.assessments.length ? h('p', { class: 'hint grade-note' }, `Ø = gewichteter Durchschnitt. Plus und Minus zählen ±${String(step).replace('.', ',')}. Kinder ohne Note in einer Leistung werden dort nicht mitgerechnet.`) : null);
+      subject.assessments.length ? h('p', { class: 'hint grade-note' }, `Ø = gewichteter Durchschnitt. Plus und Minus zählen ±${String(step).replace('.', ',')}. Kinder ohne Note in einer Leistung werden dort nicht mitgerechnet.${decideNote([subject])}`) : null);
   }
 
   /** Mittelwert der Durchschnitte aller Kinder in einem Fach. */
@@ -513,7 +586,7 @@ async function mainView(app, isCurrent) {
     subtitle: cls.name,
     actions: [
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Notentresor jetzt sperren', onclick: () => vault.lock() }, icon('lock')),
-      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Einstellungen der Noten', onclick: () => settingsSheet(app, { data, save, draw }) }, icon('settings')),
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Einstellungen der Noten', onclick: () => settingsSheet(app, { data, save, draw: redraw, setStep: (v) => { step = v; } }) }, icon('settings')),
     ],
     body: [chips, content],
   });
@@ -535,7 +608,7 @@ async function settingsSheet(app, ctx, onClose = null) {
   autoSel.addEventListener('change', () => vault.setAutoLock(Number(autoSel.value)).catch((e) => err.append(errorText(e.message))));
   const stepSel = h('select', { id: 'gr-step' }, STEPS.map((v) => h('option', { value: String(v) }, `± ${String(v).replace('.', ',')}`)));
   stepSel.value = String(STEPS.includes(step) ? step : DEFAULT_STEP);
-  stepSel.addEventListener('change', async () => { await db.metaSet(STEP_KEY, Number(stepSel.value)); if (ctx) ctx.draw(); else if (S.cls) renderGrades(app); });
+  stepSel.addEventListener('change', async () => { await db.metaSet(STEP_KEY, Number(stepSel.value)); if (ctx) { ctx.setStep(Number(stepSel.value)); ctx.draw(); } else if (S.cls) renderGrades(app); });
   stepSel.disabled = !pm;
   const pmBox = h('input', { type: 'checkbox', class: 'toggle', id: 'gr-pm', role: 'switch', checked: pm });
   pmBox.addEventListener('change', async () => {
@@ -569,6 +642,13 @@ async function settingsSheet(app, ctx, onClose = null) {
     onclick: async () => { sh.close(); if ((await deleteVaultFlow()) && S.cls) renderGrades(app); },
   }, icon('trash', 18), 'Notentresor komplett löschen');
 
+  if (ctx) {
+    sh.body.append(
+      h('h3', { class: 'sheet-h3' }, 'Namen sortieren'),
+      sortControls(ui.sort, (sort) => { ui.sort = sort; ctx.draw(); }),
+      h('button', { class: 'btn block', type: 'button', id: 'gr-gender', onclick: () => openGenderSheet({ classId: S.cls.id, className: S.cls.name, onClose: ctx.draw }) }, icon('users', 18), 'Jungen und Mädchen zuordnen'),
+      h('hr', { class: 'rule' }));
+  }
   sh.body.append(
     field('Automatisch sperren', autoSel, 'Nach so langer Zeit ohne Eingabe, oder wenn die App im Hintergrund war, verlangt der Tresor das Passwort erneut.'),
     pmRow,

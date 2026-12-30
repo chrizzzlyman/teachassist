@@ -10,6 +10,7 @@ import { cleanGroupRecords } from './groups.js';
 import { cleanTimers } from './timer.js';
 import { unlinkClass, cleanEvents, cleanTasks } from './plan.js';
 import { cleanNoteRecords, dropDuplicateNotes } from './note-store.js';
+import { isGender } from './grade-sort.js';
 import { cleanVaultRecords, planVaultRestore, recordId } from './vault.js';
 
 export const ALL = 'all'; // Pseudo-Zeitraum "Alle Zeiträume" (nur für Ansicht und Export)
@@ -367,6 +368,16 @@ export async function renameStudent(id, name) {
   touchHomework(); // der Name steht auch im Widget
 }
 
+/** Junge ('boy'), Mädchen ('girl') oder keine Angabe (''). Geht auch für Kinder einer nicht geöffneten Klasse. */
+export async function setGender(id, gender) {
+  const s = await db.get('students', id);
+  if (!s) return;
+  const next = { ...s };
+  if (isGender(gender)) next.gender = gender; else delete next.gender;
+  await db.put('students', next);
+  S.students = S.students.map((x) => (x.id === id ? next : x));
+}
+
 export async function removeStudent(id) {
   await db.deleteStudent(id);
   if (S.cls) { await forgetStudent(S.cls.id, id); await forgetStudentInGroups(S.cls.id, id); }
@@ -451,7 +462,12 @@ export function validateBackup(raw) {
   const arr = (x) => (Array.isArray(x) ? x : []);
   const data = {
     classes: arr(raw.classes).filter((c) => c && c.id && typeof c.name === 'string'),
-    students: arr(raw.students).filter((s) => s && s.id && s.classId && typeof s.name === 'string'),
+    students: arr(raw.students).filter((s) => s && s.id && s.classId && typeof s.name === 'string')
+      .map((s) => {
+        if (!('gender' in s) || isGender(s.gender)) return s;
+        const { gender, ...rest } = s; // unbekannte Angabe verwerfen
+        return rest;
+      }),
     periods: arr(raw.periods).filter((p) => p && p.id && p.classId && typeof p.name === 'string'),
     observations: arr(raw.observations)
       .filter((o) => o && o.id && o.classId && o.studentId && o.periodId && ASPECT_BY_KEY[o.aspect] && (o.v === 1 || o.v === -1) && Number.isFinite(o.ts))

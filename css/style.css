@@ -1411,6 +1411,36 @@ a.agenda-ev { text-decoration: none; }
 .gcell[data-g="1"], .gcell[data-g="2"] { color: var(--plus); }
 .gcell[data-g="5"], .gcell[data-g="6"] { color: var(--minus); }
 .grade-note { margin: 2px 4px 0; }
+/* Durchschnitt und Endnote nebeneinander */
+.avg-pair { display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+.avg-num { min-width: 2.3em; text-align: right; }
+.final { display: inline-flex; align-items: center; justify-content: center; gap: 5px; width: 3.5rem; height: 30px; border-radius: 10px; background: var(--surface-2); color: var(--ink); font-size: 1.0625rem; font-weight: 750; }
+.final.decide { background: var(--area-tint2); color: var(--area-ink); font-size: 0.9375rem; box-shadow: inset 0 0 0 1.5px var(--area); }
+.final.decide b { font-size: 1.1875rem; line-height: 1; }
+.final-head { width: 3.5rem; text-align: center; }
+.decide-btn { min-height: 48px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; }
+.decide-btn:active .final { transform: scale(0.95); }
+.final.chosen { box-shadow: inset 0 0 0 1.5px var(--area); }
+.final.chosen .icon { color: var(--area); }
+.pick-grid.decide-grid { grid-template-columns: repeat(2, 1fr); }
+.decide-grid .pick:not(.none) { min-height: 72px; font-size: 1.75rem; }
+/* Handy: untereinander, damit neben Name und Endnote noch Platz für die Leistungen bleibt */
+@media (max-width: 519px) {
+  .grade-table .avg .avg-pair { flex-direction: column; gap: 2px; padding: 5px 0; }
+  .grade-table .avg .avg-num { min-width: 0; text-align: center; font-size: 0.9375rem; }
+  .grade-table .avg .final { height: 26px; }
+  .grade-table .avg .final-head:empty { display: none; }
+}
+.grade-table .group-row > * { height: 34px; background: var(--area-tint); color: var(--area-ink); font-size: 0.875rem; font-weight: 700; }
+.grade-table tbody .group-row th.name { height: 34px; border-right: 0; overflow: visible; }
+.gender-hint { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0 0 10px; padding: 10px 14px; border-radius: 14px; background: var(--area-tint); color: var(--area-ink); font-size: 0.9375rem; }
+.sort-controls { display: grid; gap: 12px; }
+.sort-controls .segmented { display: flex; }
+.sort-controls .seg { min-height: 46px; padding: 4px 6px; line-height: 1.15; font-size: 0.9375rem; }
+.sheet-h3 { margin: 0; font-size: 1.0625rem; font-weight: 700; }
+.gender-pick { display: flex; gap: 6px; flex: none; }
+.gender-btn { min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--surface-2); font: inherit; font-size: 0.9375rem; font-weight: 650; color: var(--ink); }
+.gender-btn[aria-pressed="true"] { background: var(--area); color: var(--on-accent); }
 .pick-nav { display: flex; align-items: center; justify-content: space-between; }
 .pick-pos { font-weight: 650; color: var(--muted); font-size: 0.9375rem; }
 .pick-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 4px 0 10px; }

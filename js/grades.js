@@ -55,10 +55,25 @@ export function average(entries, step = DEFAULT_STEP) {
   return weights > 0 ? sum / weights : null;
 }
 
+/** Durchschnitt in ganzen Hundertsteln (kaufmännisch gerundet) oder null. Grundlage für Anzeige und Endnote. */
+const hundredths = (avg) => (avg === null || avg === undefined || !Number.isFinite(avg) ? null : Math.round((avg + Number.EPSILON) * 100));
+
 /** "2,33" (auf zwei Stellen gerundet, kaufmännisch) oder "–" */
 export function formatAverage(avg) {
-  if (avg === null || avg === undefined || !Number.isFinite(avg)) return '–';
-  return (Math.round((avg + Number.EPSILON) * 100) / 100).toFixed(2).replace('.', ',');
+  const c = hundredths(avg);
+  return c === null ? '–' : (c / 100).toFixed(2).replace('.', ',');
+}
+
+/**
+ * Ganze Endnote 1 bis 6 zum Durchschnitt. Maßgeblich ist der angezeigte Wert mit zwei Nachkommastellen.
+ * Steht dort genau ,50, entscheidet die Lehrkraft: { decide: true, better: 2, worse: 3 }. Sonst { decide: false, grade: 2 }. Ohne Noten null.
+ */
+export function finalGrade(avg) {
+  const c = hundredths(avg);
+  if (c === null) return null;
+  const low = Math.floor(c / 100);
+  if (c % 100 === 50 && low >= 1 && low < 6) return { decide: true, better: low, worse: low + 1 };
+  return { decide: false, grade: Math.min(6, Math.max(1, Math.round(c / 100))) };
 }
 
 /** Die Note der Skala, die dem Durchschnitt am nächsten liegt, z. B. 2,33 -> "2-" (bei Gleichstand die bessere). */
@@ -85,6 +100,25 @@ export function assessmentAverage(assessment, studentIds, step = DEFAULT_STEP) {
 
 /** Wie viele Kinder haben in einer Leistung eine Note? */
 export const gradedCount = (assessment, studentIds) => studentIds.filter((id) => GRADE_SET.has(assessment.grades[id])).length;
+
+/**
+ * Endnote eines Kindes in einem Fach, mit der Entscheidung der Lehrkraft bei ,50 (subject.finals).
+ * Eine Entscheidung gilt nur, solange der Durchschnitt genau zwischen denselben beiden Noten steht.
+ * { decide, better, worse, chosen } bei ,50 (chosen: Note oder null), sonst wie finalGrade.
+ */
+export function subjectFinal(subject, studentId, avg) {
+  const f = finalGrade(avg);
+  if (!f || !f.decide) return f;
+  const pick = subject.finals?.[studentId];
+  return { ...f, chosen: pick && pick.better === f.better ? pick.grade : null };
+}
+
+/** Entscheidung merken (mit der besseren der beiden Noten, damit eine 3 bei 2,50 nicht auch bei 3,50 gilt), null nimmt sie zurück. */
+export function setFinal(subject, studentId, better, grade) {
+  const finals = { ...subject.finals };
+  if (grade) finals[studentId] = { better, grade }; else delete finals[studentId];
+  subject.finals = finals;
+}
 
 // ------------------------------------------------------------------ Bereinigen
 
@@ -126,13 +160,19 @@ export function cleanData(raw) {
         grades,
       });
     }
-    out.subjects.push({ id, name, assessments });
+    const finals = {}; // selbst festgelegte Endnoten bei ,50 (fehlt in älteren Daten)
+    if (s.finals && typeof s.finals === 'object') {
+      for (const [sid, f] of Object.entries(s.finals)) {
+        if (f && [1, 2, 3, 4, 5].includes(f.better) && (f.grade === f.better || f.grade === f.better + 1)) finals[sid] = { better: f.better, grade: f.grade };
+      }
+    }
+    out.subjects.push({ id, name, assessments, finals });
   }
   return out;
 }
 
 export function newSubject(name) {
-  return { id: uid(), name: text(name, 60), assessments: [] };
+  return { id: uid(), name: text(name, 60), assessments: [], finals: {} };
 }
 
 export function newAssessment({ title = '', type = 'klassenarbeit', date = '', weight } = {}) {
@@ -144,6 +184,7 @@ export function pruneStudents(data, studentIds) {
   const keep = new Set(studentIds);
   let n = 0;
   for (const s of data.subjects) {
+    for (const sid of Object.keys(s.finals || {})) if (!keep.has(sid)) { delete s.finals[sid]; n += 1; }
     for (const a of s.assessments) {
       for (const sid of Object.keys(a.grades)) if (!keep.has(sid)) { delete a.grades[sid]; n += 1; }
     }
