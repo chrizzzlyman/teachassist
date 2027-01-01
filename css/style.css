@@ -872,6 +872,8 @@ table.eval { border-collapse: separate; border-spacing: 0; min-width: 100%; font
 /* ------------------------------------------------------------------ Verwalten */
 
 .edit-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.manage-kids { display: grid; gap: 12px; justify-items: stretch; }
+.manage-kids > .btn { justify-self: start; }
 .edit-row { display: flex; align-items: center; gap: 6px; }
 .edit-row input { flex: 1; min-width: 0; }
 .period-row { padding: 6px 0 6px 14px; border-radius: 14px; background: var(--surface-2); }

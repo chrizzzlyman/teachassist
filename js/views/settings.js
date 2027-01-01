@@ -110,7 +110,7 @@ export async function renderSettings(app, isCurrent = sameRoute()) {
     ),
     h('main', { class: 'page settings-page' },
       group('kopfnoten', 'users', 'Klassen und Kinder',
-        row({ iconName: 'users', title: 'Klassen verwalten', status: 'Klassen anlegen, Namen und Zeiträume pflegen', href: '#/klassen', id: 'set-classes' })),
+        row({ iconName: 'users', title: 'Klassen verwalten', status: 'Klassen anlegen, Namen der Kinder pflegen', href: '#/klassen', id: 'set-classes' })),
       group('noten', 'grades', 'Noten',
         pmRow,
         row({ iconName: 'users', title: 'Namen sortieren', status: sortText(gradeSort), onclick: () => openSortSheet({ onClose: rerender }), id: 'set-sort' }),

@@ -11,7 +11,7 @@ import {
 } from '../state.js';
 import { icon, tally, toast, openSheet, buzz } from '../ui.js';
 import { openChildSheet } from './child.js';
-import { openPeriodPicker, openPeriodForm } from './periods.js';
+import { openPeriodPicker, openPeriodForm, openPeriodsSheet } from './periods.js';
 import { openExportSheet } from './exporter.js';
 import { backFromClass, setOrigin } from '../nav.js';
 
@@ -325,7 +325,8 @@ export function renderLive(app) {
         hw ? item('book', 'Hausaufgaben aller Klassen', 'Alle offenen, die älteste zuerst', () => { sh.close(); location.hash = '#/hausaufgaben'; }) : null,
         hw ? null : item('chart', 'Auswertung ansehen', 'Zähler je Kind und Schwerpunkt, dazu die Hausaufgaben', () => { sh.close(); location.hash = `#/c/${cls.id}/auswertung`; }),
         hw ? null : item('download', 'Dokumentation als PDF', 'Klassenübersicht oder Bericht pro Kind', () => { sh.close(); openExportSheet(); }),
-        item('users', 'Kinder und Zeiträume verwalten', 'Namen ändern, Zeiträume anlegen', () => { sh.close(); location.hash = `#/c/${cls.id}/verwalten`; }),
+        item('calendar', 'Zeiträume verwalten', 'Halbjahre anlegen, ändern oder löschen', () => { sh.close(); openPeriodsSheet({ onChange: () => { refreshAll(); refreshBadge(); } }); }),
+        item('users', 'Klasse verwalten', 'Name der Klasse und Namen der Kinder', () => { sh.close(); location.hash = `#/c/${cls.id}/verwalten`; }),
       ),
     );
   }

@@ -1,9 +1,10 @@
-// Klassenliste ("Kopfnoten beobachten"): Klasse wählen oder neue Klasse anlegen.
+// Klassenübersicht: reine Verwaltung der Klassen, unabhängig von Kopfnoten und anderen Bereichen.
+// Ein Tipp auf eine Klasse öffnet "Verwalten" (Name, Kinder, Löschen).
 
 import { h, clear, parseNames, suggestPeriod, plural } from '../util.js';
-import { listClasses, createClass } from '../state.js';
+import { listClasses, createClass, setActiveClass } from '../state.js';
 import { requestPersistence } from '../db.js';
-import { icon, openSheet, field, errorText, tally, sameRoute } from '../ui.js';
+import { icon, openSheet, field, errorText, sameRoute } from '../ui.js';
 
 export async function renderClasses(app, isCurrent = sameRoute()) {
   const classes = await listClasses();
@@ -12,7 +13,7 @@ export async function renderClasses(app, isCurrent = sameRoute()) {
   app.append(
     h('header', { class: 'topbar' },
       h('a', { class: 'icon-btn', href: '#/', 'aria-label': 'Zum Startmenü' }, icon('back')),
-      h('div', { class: 'title-block' }, h('h1', { class: 'title' }, 'Klassen'), h('span', { class: 'subtitle' }, 'Kopfnoten beobachten')),
+      h('div', { class: 'title-block' }, h('h1', { class: 'title' }, 'Klassen'), h('span', { class: 'subtitle' }, 'Anlegen und verwalten')),
       classes.length ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Klasse anlegen', onclick: () => openNewClassSheet() }, icon('plus')) : null,
     ),
     h('main', { class: 'page' },
@@ -28,33 +29,30 @@ function classList(classes) {
   return h('ul', { class: 'class-list' },
     classes.map((c) =>
       h('li', {},
-        h('a', { class: 'class-card', href: `#/c/${c.id}` },
+        h('a', { class: 'class-card', href: `#/c/${c.id}/verwalten` },
           h('span', { class: 'class-name' }, c.name),
-          h('span', { class: 'class-meta' }, `${plural(c.studentCount, 'Kind', 'Kinder')}, ${plural(c.obsCount, 'Beobachtung', 'Beobachtungen')}`),
+          h('span', { class: 'class-meta' }, plural(c.studentCount, 'Kind', 'Kinder')),
         ),
       ),
     ),
   );
 }
 
-export function emptyState() {
+/** Hinweis ohne Klassen. onCreated(id): was nach dem Anlegen passiert (sonst öffnet sich "Verwalten"). */
+export function emptyState({ onCreated = null } = {}) {
   return h('section', { class: 'empty' },
-    h('div', { class: 'empty-mark', 'aria-hidden': 'true' }, tally(5, 'plus'), tally(2, 'minus')),
+    h('div', { class: 'empty-mark', 'aria-hidden': 'true' }, icon('users', 48)),
     h('h2', {}, 'Noch keine Klasse'),
-    h('p', {}, 'Lege eine Klasse an, trage die Namen der Kinder ein und halte im Unterricht mit einem Tipp fest, was du beobachtest.'),
-    h('button', { class: 'btn primary big', type: 'button', onclick: () => openNewClassSheet() }, icon('plus', 20), 'Erste Klasse anlegen'),
+    h('p', {}, 'Lege eine Klasse an und trage die Namen der Kinder ein. Danach steht sie in allen Bereichen bereit.'),
+    h('button', { class: 'btn primary big', type: 'button', onclick: () => openNewClassSheet({ onCreated }) }, icon('plus', 20), 'Erste Klasse anlegen'),
   );
 }
 
-export function openNewClassSheet() {
+export function openNewClassSheet({ onCreated = null } = {}) {
   const sh = openSheet({ title: 'Klasse anlegen' });
-  const sug = suggestPeriod();
   const name = h('input', { type: 'text', placeholder: 'z. B. 7b Deutsch', autocomplete: 'off', maxLength: 60 });
   const names = h('textarea', { rows: 8, placeholder: 'Anna Müller\nBen Schmidt\nCem Yilmaz', spellcheck: false, autocomplete: 'off' });
   const count = h('p', { class: 'hint', 'aria-live': 'polite' }, 'Noch keine Namen.');
-  const pName = h('input', { type: 'text', value: sug.name, autocomplete: 'off', maxLength: 60 });
-  const pStart = h('input', { type: 'date', value: sug.start });
-  const pEnd = h('input', { type: 'date', value: sug.end });
   const err = h('div');
 
   names.addEventListener('input', () => {
@@ -75,10 +73,6 @@ export function openNewClassSheet() {
     field('Name der Klasse', name),
     field('Namen der Kinder', names, 'Ein Name pro Zeile. Du kannst eine Liste aus einer Tabelle einfügen. Vornamen oder Kürzel genügen.'),
     count,
-    h('div', { class: 'section-gap' }),
-    field('Erster Beobachtungszeitraum', pName),
-    h('div', { class: 'field-row' }, field('Von', pStart), field('Bis', pEnd)),
-    h('p', { class: 'hint' }, 'Weitere Zeiträume legst du später an. Der Vorschlag ist ein Halbjahr und frei änderbar.'),
     err,
   );
 
@@ -87,13 +81,14 @@ export function openNewClassSheet() {
     const list = parseNames(names.value);
     if (!name.value.trim()) return fail('Gib der Klasse einen Namen.', name);
     if (!list.length) return fail('Trage mindestens einen Namen ein.', names);
-    if (!pName.value.trim()) return fail('Gib dem Zeitraum einen Namen.', pName);
-    if (pStart.value && pEnd.value && pEnd.value < pStart.value) return fail('Das Ende des Zeitraums liegt vor dem Beginn.', pEnd);
     try {
-      const id = await createClass({ name: name.value, names: list, period: { name: pName.value, start: pStart.value, end: pEnd.value } });
+      // Das laufende Halbjahr als erster Zeitraum: änderbar in Kopfnoten und Hausaufgaben
+      const id = await createClass({ name: name.value, names: list, period: suggestPeriod() });
+      await setActiveClass(id); // die neue Klasse ist im Startmenü gewählt
       requestPersistence();
       sh.close();
-      location.hash = `#/c/${id}`;
+      if (onCreated) onCreated(id);
+      else location.hash = `#/c/${id}/verwalten`;
     } catch (e) {
       err.append(errorText(`Speichern fehlgeschlagen: ${e.message}`));
     }

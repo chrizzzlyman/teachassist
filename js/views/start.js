@@ -130,7 +130,7 @@ export async function renderStart(app, isCurrent = sameRoute()) {
       planMenu,
       classes.length // Kachel ausgeblendet: Die Karte erscheint nur noch, wenn wirklich etwas offen ist
         ? homeworkOverview(openHw, { onChanged: rerender, limit: HW_PREVIEW, moreHref: '#/hausaufgaben', emptyText: hidden.has('homework') ? null : 'Keine offenen Hausaufgaben.' })
-        : emptyState(),
+        : emptyState({ onCreated: rerender }),
     ),
   );
 

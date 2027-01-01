@@ -1,6 +1,6 @@
 // Start der App: Routing über die Adresse.
 //   #/                      Startmenü (Kopfnoten, Hausaufgaben, Abgabelisten, offene Hausaufgaben)
-//   #/klassen               Klassenliste
+//   #/klassen               Klassenübersicht (nur Verwaltung, ohne Kopfnoten)
 //   #/hausaufgaben          Hausaufgaben aller Klassen
 //   #/abgabe                Abgabelisten: Klasse wählen
 //   #/kalender[/monat|woche|tag/<JJJJ-MM-TT>]  Kalender
@@ -10,7 +10,8 @@
 //   #/einstellungen         Einstellungen (gebündelt nach Kategorien)
 //   #/c/<id>/gruppen        Gruppengenerator der Klasse
 //   #/c/<id>/noten          Notenübersicht der Klasse (verschlüsselter Notentresor)
-//   #/c/<id>                Kopfnoten der Klasse;  /auswertung (der Kopfnoten, mit Hausaufgaben), /verwalten
+//   #/c/<id>                Kopfnoten der Klasse;  /auswertung (der Kopfnoten, mit Hausaufgaben)
+//   #/c/<id>/verwalten      Klasse verwalten (Name, Kinder, Löschen)
 //   #/c/<id>/hausaufgaben   Hausaufgaben der Klasse (eigener Bereich)
 //   #/c/<id>/abgabe[/<id>]  Abgabelisten einer Klasse / eine Liste
 
@@ -59,8 +60,8 @@ function showFatal(err) {
 }
 
 // Bereich (Farbe) je Seite. Kopfnoten und Hausaufgaben einer Klasse sind getrennte Bereiche mit eigener Adresse.
-const AREA_BY_PAGE = { klassen: 'kopfnoten', einstellungen: 'einstellungen', hausaufgaben: 'hausaufgaben', abgabe: 'abgabe', kalender: 'kalender', aufgaben: 'aufgaben', notizen: 'notizen', timer: 'timer', qr: 'qr' };
-const AREA_BY_SUB = { auswertung: 'kopfnoten', verwalten: 'kopfnoten', noten: 'noten', abgabe: 'abgabe', gruppen: 'gruppen', hausaufgaben: 'hausaufgaben' };
+const AREA_BY_PAGE = { klassen: 'einstellungen', einstellungen: 'einstellungen', hausaufgaben: 'hausaufgaben', abgabe: 'abgabe', kalender: 'kalender', aufgaben: 'aufgaben', notizen: 'notizen', timer: 'timer', qr: 'qr' };
+const AREA_BY_SUB = { auswertung: 'kopfnoten', verwalten: 'einstellungen', noten: 'noten', abgabe: 'abgabe', gruppen: 'gruppen', hausaufgaben: 'hausaufgaben' };
 
 async function route() {
   const my = ++token;
@@ -81,7 +82,7 @@ async function route() {
       }
       setActiveClass(parts[1]).catch(() => {}); // das Startmenü merkt sich die zuletzt geöffnete Klasse
       const sub = parts[2];
-      if (sub !== 'verwalten') setSection(sub === 'hausaufgaben' ? 'hausaufgaben' : 'kopfnoten');
+      if (sub !== 'verwalten') setSection(sub === 'hausaufgaben' || sub === 'gruppen' ? sub : 'kopfnoten');
       const current = () => my === token;
       document.title = `${S.cls.name} – ${APP_NAME}`;
       if (sub === 'auswertung') renderEvaluate(app);
@@ -105,7 +106,7 @@ async function route() {
       unloadClass();
       const current = () => my === token;
       const page = parts[0];
-      if (page === 'klassen') { setOrigin('klassen'); await renderClasses(app, current); document.title = `Klassen – ${APP_NAME}`; }
+      if (page === 'klassen') { setOrigin(null); setSection('klassen'); await renderClasses(app, current); document.title = `Klassen – ${APP_NAME}`; }
       else if (page === 'hausaufgaben') { setOrigin('hausaufgaben'); await renderHomeworkPage(app, current); document.title = `Hausaufgaben – ${APP_NAME}`; }
       else if (page === 'abgabe') { setOrigin('abgabe'); await renderLzkClasses(app, current); document.title = `Abgabelisten – ${APP_NAME}`; }
       else if (page === 'kalender') { await renderCalendar(app, current, parts.slice(1)); }

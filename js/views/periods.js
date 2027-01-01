@@ -1,8 +1,8 @@
-// Beobachtungszeiträume: Auswahl und Formular.
+// Zeiträume für Kopfnoten und Hausaufgaben: Auswahl, Liste zum Bearbeiten und Formular.
 
-import { h, deDate } from '../util.js';
-import { S, savePeriod, setPeriod, periodRangeText, isOutsidePeriod } from '../state.js';
-import { openSheet, icon, field, errorText, toast } from '../ui.js';
+import { h, deDate, plural } from '../util.js';
+import { S, savePeriod, setPeriod, removePeriod, periodRangeText, isOutsidePeriod } from '../state.js';
+import { openSheet, icon, field, errorText, toast, confirmDialog, infoDialog } from '../ui.js';
 
 /** Formular zum Anlegen oder Bearbeiten eines Zeitraums. onSaved(period) wird nach dem Speichern aufgerufen. */
 export function openPeriodForm({ period = null, suggestion = null, onSaved = null } = {}) {
@@ -79,7 +79,7 @@ export function openPeriodPicker({ onChange }) {
   };
   render();
   sh.setActions(
-    h('a', { class: 'btn', href: `#/c/${S.cls.id}/verwalten` }, 'Zeiträume bearbeiten'),
+    h('button', { class: 'btn', type: 'button', onclick: () => { sh.close(); openPeriodsSheet({ onChange }); } }, 'Zeiträume bearbeiten'),
     h(
       'button',
       {
@@ -97,6 +97,48 @@ export function openPeriodPicker({ onChange }) {
       icon('plus', 18),
       'Zeitraum hinzufügen',
     ),
+  );
+  return sh;
+}
+
+/** Alle Zeiträume der Klasse bearbeiten, löschen oder ergänzen. onChange() nach jeder Änderung. */
+export function openPeriodsSheet({ onChange }) {
+  const sh = openSheet({ title: 'Zeiträume', subtitle: 'Sie gelten für Kopfnoten und Hausaufgaben dieser Klasse.', size: 'small' });
+  const changed = () => { render(); onChange(); };
+  const remove = async (p, n) => {
+    if (S.periods.length <= 1) {
+      await infoDialog({ title: 'Zeitraum nicht löschbar', message: 'Eine Klasse braucht mindestens einen Zeitraum. Lege zuerst einen neuen an.' });
+      return;
+    }
+    const ok = await confirmDialog({
+      title: `${p.name} löschen?`,
+      message: n ? `${n === 1 ? 'Der Eintrag' : `Alle ${n} Einträge`} in diesem Zeitraum (Kopfnoten und Hausaufgaben) ${n === 1 ? 'wird' : 'werden'} ebenfalls gelöscht. Lade vorher eine Sicherung oder ein PDF herunter, wenn du sie noch brauchst.` : 'Der Zeitraum wird gelöscht.',
+      confirmLabel: 'Löschen',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await removePeriod(p.id);
+      changed();
+    } catch (e) {
+      toast(`Löschen fehlgeschlagen: ${e.message}`, { kind: 'error' });
+    }
+  };
+  function render() {
+    sh.body.replaceChildren(h('ul', { class: 'edit-list' }, S.periods.map((p) => {
+      const n = S.obs.filter((o) => o.periodId === p.id).length;
+      return h('li', { class: 'edit-row period-row' },
+        h('div', { class: 'period-info' },
+          h('span', { class: 'period-name' }, p.name),
+          h('span', { class: 'period-sub' }, [periodRangeText(p), plural(n, 'Eintrag', 'Einträge')].filter(Boolean).join(', '))),
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': `${p.name} bearbeiten`, onclick: () => openPeriodForm({ period: p, onSaved: changed }) }, icon('edit', 20)),
+        h('button', { class: 'icon-btn danger-ghost', type: 'button', 'aria-label': `${p.name} löschen`, onclick: () => remove(p, n) }, icon('trash', 20)));
+    })));
+  }
+  render();
+  sh.setActions(
+    h('button', { class: 'btn', type: 'button', onclick: () => openPeriodForm({ onSaved: changed }) }, icon('plus', 18), 'Hinzufügen'),
+    h('button', { class: 'btn primary', type: 'button', onclick: () => sh.close() }, 'Fertig'),
   );
   return sh;
 }

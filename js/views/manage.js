@@ -1,19 +1,17 @@
-// Klasse verwalten: Name, Kinder, Beobachtungszeiträume, Klasse löschen.
+// Klasse verwalten: Name, Kinder, Klasse löschen. Die Zeiträume gehören zu Kopfnoten und Hausaufgaben (periods.js).
 
 import { h, clear, parseNames, plural } from '../util.js';
 import {
-  S, renameClass, addStudents, renameStudent, removeStudent, sortStudentsAZ, removePeriod, removeClass, periodRangeText,
+  S, renameClass, addStudents, renameStudent, removeStudent, sortStudentsAZ, removeClass,
 } from '../state.js';
-import { icon, toast, confirmDialog, infoDialog } from '../ui.js';
-import { openPeriodForm } from './periods.js';
+import { icon, toast, confirmDialog } from '../ui.js';
 import { backToSection } from '../nav.js';
 import { openGenderSheet } from './grade-sort.js';
 
 export function renderManage(app) {
   const cls = S.cls;
   const back = backToSection(cls.id);
-  const kidsBox = h('div');
-  const periodsBox = h('div');
+  const kidsBox = h('div', { class: 'manage-kids' });
   const classTitle = h('h1', { class: 'title' }, cls.name);
 
   const obsCountOf = (studentId) => S.obs.filter((o) => o.studentId === studentId).length;
@@ -71,7 +69,7 @@ export function renderManage(app) {
               const n = obsCountOf(s.id);
               const ok = await confirmDialog({
                 title: `${s.name} entfernen?`,
-                message: n ? `Alle ${plural(n, 'Beobachtung', 'Beobachtungen')} dieses Kindes werden ebenfalls gelöscht. Das kannst du nicht rückgängig machen.` : 'Das Kind wird aus der Klasse entfernt.',
+                message: n ? `${n === 1 ? 'Der Eintrag' : `Alle ${n} Einträge`} dieses Kindes (Kopfnoten und Hausaufgaben) ${n === 1 ? 'wird' : 'werden'} ebenfalls gelöscht. Das kannst du nicht rückgängig machen.` : 'Das Kind wird aus der Klasse entfernt.',
                 confirmLabel: 'Entfernen',
                 danger: true,
               });
@@ -131,52 +129,6 @@ export function renderManage(app) {
     );
   }
 
-  // ----------------------------------------------------------- Zeiträume
-  function renderPeriods() {
-    clear(periodsBox);
-    const list = h('ul', { class: 'edit-list' });
-    for (const p of S.periods) {
-      const n = S.obs.filter((o) => o.periodId === p.id).length;
-      list.append(
-        h('li', { class: 'edit-row period-row' },
-          h('div', { class: 'period-info' },
-            h('span', { class: 'period-name' }, p.name),
-            h('span', { class: 'period-sub' }, [periodRangeText(p), plural(n, 'Beobachtung', 'Beobachtungen')].filter(Boolean).join(', '))),
-          h('button', { class: 'icon-btn', type: 'button', 'aria-label': `${p.name} bearbeiten`, onclick: () => openPeriodForm({ period: p, onSaved: renderPeriods }) }, icon('edit', 20)),
-          h('button', {
-            class: 'icon-btn danger-ghost',
-            type: 'button',
-            'aria-label': `${p.name} löschen`,
-            onclick: async () => {
-              if (S.periods.length <= 1) {
-                await infoDialog({ title: 'Zeitraum nicht löschbar', message: 'Eine Klasse braucht mindestens einen Beobachtungszeitraum. Lege zuerst einen neuen an.' });
-                return;
-              }
-              const ok = await confirmDialog({
-                title: `${p.name} löschen?`,
-                message: n ? `Alle ${plural(n, 'Beobachtung', 'Beobachtungen')} in diesem Zeitraum werden ebenfalls gelöscht. Lade vorher eine Sicherung oder ein PDF herunter, wenn du sie noch brauchst.` : 'Der Zeitraum wird gelöscht.',
-                confirmLabel: 'Löschen',
-                danger: true,
-              });
-              if (!ok) return;
-              try {
-                await removePeriod(p.id);
-                renderPeriods();
-              } catch (e) {
-                toast(`Löschen fehlgeschlagen: ${e.message}`, { kind: 'error' });
-              }
-            },
-          }, icon('trash', 20)),
-        ),
-      );
-    }
-    periodsBox.append(
-      h('div', { class: 'panel-head' }, h('h2', {}, 'Beobachtungszeiträume')),
-      list,
-      h('button', { class: 'btn', type: 'button', onclick: () => openPeriodForm({ onSaved: renderPeriods }) }, icon('plus', 18), 'Zeitraum hinzufügen'),
-    );
-  }
-
   // ----------------------------------------------------------- Löschen
   const deleteBtn = h('button', {
     class: 'btn danger',
@@ -185,7 +137,7 @@ export function renderManage(app) {
       const ok = await confirmDialog({
         title: `Klasse „${S.cls.name}“ löschen?`,
         message: [
-          `Die Klasse mit ${plural(S.students.length, 'Kind', 'Kindern')} und ${plural(S.obs.length, 'Beobachtung', 'Beobachtungen')} wird von diesem Gerät gelöscht. Das kannst du nicht rückgängig machen.`,
+          `Die Klasse mit ${plural(S.students.length, 'Kind', 'Kindern')} und allen Einträgen wird von diesem Gerät gelöscht. Das kannst du nicht rückgängig machen.`,
           'Tipp: Lade vorher eine Sicherung herunter.',
         ],
         confirmLabel: 'Klasse löschen',
@@ -212,10 +164,8 @@ export function renderManage(app) {
     h('main', { class: 'page manage-page' },
       h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', {}, 'Name der Klasse')), nameInput),
       h('section', { class: 'panel' }, kidsBox),
-      h('section', { class: 'panel' }, periodsBox),
-      h('section', { class: 'panel danger-zone' }, h('div', { class: 'panel-head' }, h('h2', {}, 'Klasse löschen')), h('p', { class: 'hint' }, 'Entfernt die Klasse mit allen Kindern, Zeiträumen und Beobachtungen von diesem Gerät.'), deleteBtn),
+      h('section', { class: 'panel danger-zone' }, h('div', { class: 'panel-head' }, h('h2', {}, 'Klasse löschen')), h('p', { class: 'hint' }, 'Entfernt die Klasse mit allen Kindern und allen Einträgen in allen Bereichen von diesem Gerät.'), deleteBtn),
     ),
   );
   renderKids();
-  renderPeriods();
 }
